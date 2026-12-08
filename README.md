@@ -22,8 +22,8 @@ The bot registers its slash command when it starts. Alternatively, run `npm run 
 
 ## Ticket setup
 
-A server administrator runs `/ticket-panel` in the channel where the panel should appear. Optionally select a category for new ticket channels and a staff role.
+A server administrator runs `/ticket-panel` in the channel where the panel should appear and optionally selects the staff role. New tickets are created under category `1563684117890076722`.
 
-The blue panel has three choices: **General Support** for help with the launcher or hack client, **Bug Report**, and **Media**. Each creates a private channel labeled for that category. The ticket creator and selected staff role can view it. The creator, staff, or an administrator can close it with **Close ticket**. Closed channels remain available to staff so they can review or remove them.
+The blue panel has three choices: **General Support** for help with the launcher or hack client, **Bug Report**, and **Media**. Each creates a private channel labeled for that category. Staff can claim a ticket; after claiming, the staff role becomes read-only while the claimer and server administrators can write. Anyone who can access the ticket can close it. The closed panel offers **Delete channel** and **Reopen ticket**; only staff or administrators can delete a channel.
 
 The bot needs permission to manage channels and create channels in the chosen category.
