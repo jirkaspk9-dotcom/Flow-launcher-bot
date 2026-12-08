@@ -31,6 +31,8 @@ const client = new Client({
   ],
 });
 const creatingTickets = new Set();
+const claimingTickets = new Set();
+const TICKET_CATEGORY_ID = '1563684117890076722';
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
     description: 'Get help with the launcher or hack client.',
@@ -90,7 +92,6 @@ client.on(Events.InteractionCreate, async interaction => {
       return;
     }
 
-    const category = interaction.options.getChannel('category');
     const staffRole = interaction.options.getRole('staff_role');
     const panel = new ContainerBuilder()
       .setAccentColor(0x3498db)
@@ -109,7 +110,7 @@ client.on(Events.InteractionCreate, async interaction => {
         .addActionRowComponents(
           new ActionRowBuilder().addComponents(
             new ButtonBuilder()
-              .setCustomId(`ticket:open:${type.id}:${category?.id || 'none'}:${staffRole?.id || 'none'}`)
+              .setCustomId(`ticket:open:${type.id}:${staffRole?.id || 'none'}`)
               .setLabel('Open')
               .setStyle(ButtonStyle.Primary),
           ),
@@ -126,9 +127,9 @@ client.on(Events.InteractionCreate, async interaction => {
 
   if (!interaction.isButton() || !interaction.inGuild()) return;
 
-  const openMatch = /^ticket:open:(general|bug|media):(\d+|none):(\d+|none)$/.exec(interaction.customId);
+  const openMatch = /^ticket:open:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
   if (openMatch) {
-    const [, typeId, categoryId, staffRoleId] = openMatch;
+    const [, typeId, staffRoleId] = openMatch;
     const ticketType = TICKET_TYPES.find(type => type.id === typeId);
     const lockKey = `${interaction.guildId}:${interaction.user.id}`;
     if (creatingTickets.has(lockKey)) {
@@ -141,7 +142,7 @@ client.on(Events.InteractionCreate, async interaction => {
     try {
       const existing = interaction.guild.channels.cache.find(channel =>
         channel.type === ChannelType.GuildText &&
-        channel.topic === `ticket-owner:${interaction.user.id}`,
+        channel.topic?.startsWith(`ticket-owner:${interaction.user.id}`),
       );
       if (existing) {
         await interaction.editReply(`You already have an open ticket: ${existing}`);
@@ -194,12 +195,17 @@ client.on(Events.InteractionCreate, async interaction => {
         name: `ticket-${ticketType.slug}-${safeName}`,
         type: ChannelType.GuildText,
         topic: `ticket-owner:${interaction.user.id}`,
-        ...(categoryId !== 'none' ? { parent: categoryId } : {}),
+        parent: TICKET_CATEGORY_ID,
         permissionOverwrites,
         reason: `${ticketType.title} ticket opened by ${interaction.user.tag}`,
       });
+      const claimButton = new ButtonBuilder()
+        .setCustomId(`ticket:claim:${typeId}:${interaction.user.id}:${staffRoleId}`)
+        .setLabel('Claim')
+        .setEmoji('🙋')
+        .setStyle(ButtonStyle.Success);
       const closeButton = new ButtonBuilder()
-        .setCustomId(`ticket:close:${interaction.user.id}:${staffRoleId}`)
+        .setCustomId(`ticket:close:${typeId}:${interaction.user.id}:${staffRoleId}`)
         .setLabel('Close ticket')
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
@@ -212,7 +218,7 @@ client.on(Events.InteractionCreate, async interaction => {
       await ticket.send({
         content: `${interaction.user}${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
         embeds: [welcome],
-        components: [new ActionRowBuilder().addComponents(closeButton)],
+        components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
         allowedMentions: {
           users: [interaction.user.id],
           roles: staffRoleId === 'none' ? [] : [staffRoleId],
@@ -228,42 +234,226 @@ client.on(Events.InteractionCreate, async interaction => {
     return;
   }
 
-  const closeMatch = /^ticket:close:(\d+):(\d+|none)$/.exec(interaction.customId);
-  if (!closeMatch) return;
+  const claimMatch = /^ticket:claim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
+  if (claimMatch) {
+    const [, typeId, ownerId, staffRoleId] = claimMatch;
+    const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
+    const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+    if (!isStaff && !isAdmin) {
+      await interaction.reply({ content: 'Only ticket staff or administrators can claim this ticket.', ephemeral: true });
+      return;
+    }
 
-  const [, ownerId, staffRoleId] = closeMatch;
-  const isOwner = interaction.user.id === ownerId;
-  const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
-  const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-  if (!isOwner && !isStaff && !isAdmin) {
-    await interaction.reply({ content: 'Only the ticket creator or server staff can close this ticket.', ephemeral: true });
+    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?$/.exec(interaction.channel?.topic || '');
+    if (!ticketTopic || ticketTopic[1] !== ownerId) {
+      await interaction.reply({ content: 'This ticket is already closed or is no longer valid.', ephemeral: true });
+      return;
+    }
+    if (ticketTopic[2]) {
+      await interaction.reply({ content: 'This ticket has already been claimed.', ephemeral: true });
+      return;
+    }
+    if (claimingTickets.has(interaction.channelId)) {
+      await interaction.reply({ content: 'Someone is already claiming this ticket.', ephemeral: true });
+      return;
+    }
+
+    claimingTickets.add(interaction.channelId);
+    try {
+      await interaction.deferUpdate();
+      if (staffRoleId !== 'none') {
+        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: false,
+          AttachFiles: false,
+          EmbedLinks: false,
+        });
+      }
+      await interaction.channel.permissionOverwrites.edit(interaction.user.id, {
+        ViewChannel: true,
+        ReadMessageHistory: true,
+        SendMessages: true,
+        AttachFiles: true,
+        EmbedLinks: true,
+      });
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}:claimed:${interaction.user.id}`);
+
+      const claimedButton = new ButtonBuilder()
+        .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel(`Claimed by ${interaction.user.username}`.slice(0, 80))
+        .setEmoji('✅')
+        .setStyle(ButtonStyle.Success)
+        .setDisabled(true);
+      const closeButton = new ButtonBuilder()
+        .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Close ticket')
+        .setEmoji('🔒')
+        .setStyle(ButtonStyle.Danger);
+      await interaction.message.edit({
+        content: `Claimed by ${interaction.user}.`,
+        components: [new ActionRowBuilder().addComponents(claimedButton, closeButton)],
+        allowedMentions: { users: [interaction.user.id] },
+      });
+    } catch (error) {
+      console.error('Ticket claim failed:', error);
+      await interaction.followUp({ content: 'Could not claim this ticket.', ephemeral: true }).catch(() => {});
+    } finally {
+      claimingTickets.delete(interaction.channelId);
+    }
     return;
   }
-  if (interaction.channel?.topic !== `ticket-owner:${ownerId}`) {
-    await interaction.reply({ content: 'This ticket is already closed or is no longer valid.', ephemeral: true });
+
+  const closeMatch = /^ticket:close:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
+  if (closeMatch) {
+    const [, typeId, ownerId, staffRoleId] = closeMatch;
+    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?$/.exec(interaction.channel?.topic || '');
+    if (!ticketTopic || ticketTopic[1] !== ownerId) {
+      await interaction.reply({ content: 'This ticket is already closed or is no longer valid.', ephemeral: true });
+      return;
+    }
+
+    const claimerId = ticketTopic[2];
+    try {
+      await interaction.deferUpdate();
+      await interaction.channel.permissionOverwrites.edit(ownerId, {
+        SendMessages: false,
+        AttachFiles: false,
+        EmbedLinks: false,
+      });
+      if (staffRoleId !== 'none') {
+        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: false,
+          AttachFiles: false,
+          EmbedLinks: false,
+        });
+      }
+      if (claimerId && claimerId !== ownerId) {
+        await interaction.channel.permissionOverwrites.edit(claimerId, {
+          SendMessages: false,
+          AttachFiles: false,
+          EmbedLinks: false,
+        });
+      }
+
+      const ticketSuffix = interaction.channel.name.replace(/^ticket-/, '');
+      await interaction.channel.setName(`closed-${ticketSuffix}`.slice(0, 100));
+      await interaction.channel.setTopic(`ticket-closed:${ownerId}${claimerId ? `:claimed:${claimerId}` : ''}`);
+
+      const closedPanel = new EmbedBuilder()
+        .setColor(0x3498db)
+        .setTitle('CLOSED TICKET')
+        .setDescription('This ticket has been closed. You can reopen it if you still need help, or delete this channel.');
+      const deleteButton = new ButtonBuilder()
+        .setCustomId(`ticket:delete:${ownerId}:${staffRoleId}`)
+        .setLabel('Delete channel')
+        .setEmoji('🗑️')
+        .setStyle(ButtonStyle.Danger);
+      const reopenButton = new ButtonBuilder()
+        .setCustomId(`ticket:reopen:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Reopen ticket')
+        .setEmoji('🔓')
+        .setStyle(ButtonStyle.Primary);
+      await interaction.update({
+        content: '',
+        embeds: [closedPanel],
+        components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
+      });
+    } catch (error) {
+      console.error('Ticket close failed:', error);
+      await interaction.followUp({ content: 'Could not close this ticket.', ephemeral: true }).catch(() => {});
+    }
     return;
   }
 
-  try {
-    await interaction.deferUpdate();
-    await interaction.channel.permissionOverwrites.edit(ownerId, {
-      SendMessages: false,
-      AttachFiles: false,
-      EmbedLinks: false,
+  const deleteMatch = /^ticket:delete:(\d+):(\d+|none)$/.exec(interaction.customId);
+  if (deleteMatch) {
+    const [, ownerId, staffRoleId] = deleteMatch;
+    const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
+    const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+    if (!isStaff && !isAdmin) {
+      await interaction.reply({ content: 'Only ticket staff or administrators can delete this channel.', ephemeral: true });
+      return;
+    }
+    if (!interaction.channel?.topic?.startsWith(`ticket-closed:${ownerId}`)) {
+      await interaction.reply({ content: 'Close this ticket before deleting its channel.', ephemeral: true });
+      return;
+    }
+
+    await interaction.reply({ content: 'Deleting this ticket channel.', ephemeral: true });
+    await interaction.channel.delete(`Ticket deleted by ${interaction.user.tag}`).catch(error => {
+      console.error('Ticket channel deletion failed:', error);
     });
-    const baseName = interaction.channel.name.replace(/^ticket-/, '').replace(/^closed-/, '');
-    await interaction.channel.setName(`closed-${baseName}`.slice(0, 100));
-    await interaction.channel.setTopic(`ticket-closed:${ownerId}`);
-    await interaction.message.edit({
-      content: '🔒 This ticket has been closed.',
-      embeds: [],
-      components: [],
-    });
-    await interaction.channel.send('This ticket is closed. Staff can delete the channel when the conversation is no longer needed.');
-  } catch (error) {
-    console.error('Ticket close failed:', error);
-    await interaction.followUp({ content: 'Could not close this ticket. Please contact a server administrator.', ephemeral: true }).catch(() => {});
+    return;
   }
+
+  const reopenMatch = /^ticket:reopen:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
+  if (reopenMatch) {
+    const [, typeId, ownerId, staffRoleId] = reopenMatch;
+    const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?$/.exec(interaction.channel?.topic || '');
+    if (!closedTopic || closedTopic[1] !== ownerId) {
+      await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
+      return;
+    }
+
+    const ticketType = TICKET_TYPES.find(type => type.id === typeId);
+    try {
+      await interaction.deferUpdate();
+      await interaction.channel.permissionOverwrites.edit(ownerId, {
+        ViewChannel: true,
+        ReadMessageHistory: true,
+        SendMessages: true,
+        AttachFiles: true,
+        EmbedLinks: true,
+      });
+      if (staffRoleId !== 'none') {
+        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: true,
+          AttachFiles: true,
+          EmbedLinks: true,
+        });
+      }
+      const claimerId = closedTopic[2];
+      if (claimerId && claimerId !== ownerId) {
+        await interaction.channel.permissionOverwrites.delete(claimerId).catch(() => {});
+      }
+
+      const suffix = interaction.channel.name.replace(/^closed-/, '');
+      await interaction.channel.setName(`ticket-${suffix}`.slice(0, 100));
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
+
+      const welcome = new EmbedBuilder()
+        .setColor(0x3498db)
+        .setTitle(`${ticketType.emoji} ${ticketType.title}`)
+        .setDescription(`${ticketType.prompt} A staff member will reply as soon as possible.`)
+        .setFooter({ text: 'You can close this ticket when your issue is resolved.' });
+      const claimButton = new ButtonBuilder()
+        .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Claim')
+        .setEmoji('🙋')
+        .setStyle(ButtonStyle.Success);
+      const closeButton = new ButtonBuilder()
+        .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Close ticket')
+        .setEmoji('🔒')
+        .setStyle(ButtonStyle.Danger);
+      await interaction.update({
+        content: `<@${ownerId}>${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
+        embeds: [welcome],
+        components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
+        allowedMentions: { users: [ownerId], roles: staffRoleId === 'none' ? [] : [staffRoleId] },
+      });
+    } catch (error) {
+      console.error('Ticket reopen failed:', error);
+      await interaction.followUp({ content: 'Could not reopen this ticket.', ephemeral: true }).catch(() => {});
+    }
+    return;
+  }
+
 });
 
 client.login(token).catch(error => {
