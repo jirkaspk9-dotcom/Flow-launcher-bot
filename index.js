@@ -4,13 +4,17 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  ContainerBuilder,
   Client,
   EmbedBuilder,
   Events,
   GatewayIntentBits,
+  MessageFlags,
   PermissionFlagsBits,
   REST,
   Routes,
+  SeparatorBuilder,
+  TextDisplayBuilder,
 } = require('discord.js');
 const commands = require('./commands');
 
@@ -57,27 +61,33 @@ client.on(Events.InteractionCreate, async interaction => {
 
     const category = interaction.options.getChannel('category');
     const staffRole = interaction.options.getRole('staff_role');
-    const panel = new EmbedBuilder()
-      .setColor(0x3498db)
-      .setTitle('🎫 Support')
-      .setDescription('Need a hand? Pick a category and open a ticket.')
-      .addFields(TICKET_TYPES.map(type => ({
-        name: `${type.emoji} ${type.title}`,
-        value: type.description,
-      })))
-      .setFooter({ text: 'Please open one ticket at a time.' });
-    const categoryRows = TICKET_TYPES.map(type =>
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`ticket:open:${type.id}:${category?.id || 'none'}:${staffRole?.id || 'none'}`)
-          .setLabel('Open')
-          .setStyle(ButtonStyle.Primary),
-      ),
-    );
+    const panel = new ContainerBuilder()
+      .setAccentColor(0x3498db)
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          '## 🎫 Support\\nNeed a hand? Pick a category and open a ticket.\\n\\n*Please open one ticket at a time.*',
+        ),
+      );
+
+    for (const type of TICKET_TYPES) {
+      panel
+        .addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(`**${type.emoji} ${type.title}**\\n${type.description}`),
+        )
+        .addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId(`ticket:open:${type.id}:${category?.id || 'none'}:${staffRole?.id || 'none'}`)
+              .setLabel('Open')
+              .setStyle(ButtonStyle.Primary),
+          ),
+        );
+    }
 
     await interaction.channel.send({
-      embeds: [panel],
-      components: categoryRows,
+      components: [panel],
+      flags: MessageFlags.IsComponentsV2,
     });
     await interaction.reply({ content: 'The ticket panel has been posted.', ephemeral: true });
     return;
