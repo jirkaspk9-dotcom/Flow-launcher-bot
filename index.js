@@ -285,6 +285,11 @@ client.on(Events.InteractionCreate, async interaction => {
         .setEmoji('✅')
         .setStyle(ButtonStyle.Success)
         .setDisabled(true);
+      const unclaimButton = new ButtonBuilder()
+        .setCustomId(`ticket:unclaim:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Unclaim')
+        .setEmoji('↩️')
+        .setStyle(ButtonStyle.Secondary);
       const closeButton = new ButtonBuilder()
         .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
         .setLabel('Close ticket')
@@ -292,12 +297,73 @@ client.on(Events.InteractionCreate, async interaction => {
         .setStyle(ButtonStyle.Danger);
       await interaction.message.edit({
         content: `Claimed by ${interaction.user}.`,
-        components: [new ActionRowBuilder().addComponents(claimedButton, closeButton)],
+        components: [new ActionRowBuilder().addComponents(claimedButton, unclaimButton, closeButton)],
         allowedMentions: { users: [interaction.user.id] },
       });
     } catch (error) {
       console.error('Ticket claim failed:', error);
       await interaction.followUp({ content: 'Could not claim this ticket.', ephemeral: true }).catch(() => {});
+    } finally {
+      claimingTickets.delete(interaction.channelId);
+    }
+    return;
+  }
+
+  const unclaimMatch = /^ticket:unclaim:(general|bug|media):(\\d+):(\\d+|none)$/.exec(interaction.customId);
+  if (unclaimMatch) {
+    const [, typeId, ownerId, staffRoleId] = unclaimMatch;
+    const ticketTopic = /^ticket-owner:(\\d+):claimed:(\\d+)$/.exec(interaction.channel?.topic || '');
+    if (!ticketTopic || ticketTopic[1] !== ownerId) {
+      await interaction.reply({ content: 'This ticket is not currently claimed.', ephemeral: true });
+      return;
+    }
+
+    const claimerId = ticketTopic[2];
+    const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+    if (interaction.user.id !== claimerId && !isAdmin) {
+      await interaction.reply({ content: 'Only the staff member who claimed this ticket or an administrator can unclaim it.', ephemeral: true });
+      return;
+    }
+    if (claimingTickets.has(interaction.channelId)) {
+      await interaction.reply({ content: 'This ticket is already being updated.', ephemeral: true });
+      return;
+    }
+
+    claimingTickets.add(interaction.channelId);
+    try {
+      await interaction.deferUpdate();
+      if (staffRoleId !== 'none') {
+        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: true,
+          AttachFiles: true,
+          EmbedLinks: true,
+        });
+      }
+      if (claimerId !== ownerId) {
+        await interaction.channel.permissionOverwrites.delete(claimerId);
+      }
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
+
+      const claimButton = new ButtonBuilder()
+        .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Claim')
+        .setEmoji('🙋')
+        .setStyle(ButtonStyle.Success);
+      const closeButton = new ButtonBuilder()
+        .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
+        .setLabel('Close ticket')
+        .setEmoji('🔒')
+        .setStyle(ButtonStyle.Danger);
+      await interaction.message.edit({
+        content: 'Ticket unclaimed.',
+        components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
+        allowedMentions: { parse: [] },
+      });
+    } catch (error) {
+      console.error('Ticket unclaim failed:', error);
+      await interaction.followUp({ content: 'Could not unclaim this ticket.', ephemeral: true }).catch(() => {});
     } finally {
       claimingTickets.delete(interaction.channelId);
     }
