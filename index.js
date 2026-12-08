@@ -150,12 +150,12 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const ticket = await interaction.guild.channels.create({
-        name: `ticket-${ticketType.slug}-${safeName}`,s
+        name: `ticket-${ticketType.slug}-${safeName}`,
         type: ChannelType.GuildText,
         topic: `ticket-owner:${interaction.user.id}`,
         ...(categoryId !== 'none' ? { parent: categoryId } : {}),
         permissionOverwrites,
-        reason: `${ticketType.title} ticket opened by ${interaction.user.tag}`,s
+        reason: `${ticketType.title} ticket opened by ${interaction.user.tag}`,
       });
       const closeButton = new ButtonBuilder()
         .setCustomId(`ticket:close:${interaction.user.id}:${staffRoleId}`)
