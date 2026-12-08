@@ -1,4 +1,6 @@
 require('dotenv').config();
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -44,6 +46,51 @@ const TICKET_TYPES = [
     description: 'Media rank, partnerships, and content questions.',
     prompt: 'Tell us about your media question, partnership, or content request.' },
 ];
+
+const TICKET_COUNTERS_PATH = path.join(__dirname, 'data', 'ticket-counters.json');
+
+function getNextTicketNumber(guild) {
+  let counters = {};
+  try {
+    const savedCounters = JSON.parse(fs.readFileSync(TICKET_COUNTERS_PATH, 'utf8'));
+    if (savedCounters && typeof savedCounters === 'object' && !Array.isArray(savedCounters)) {
+      counters = savedCounters;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.error('Could not read ticket counters:', error);
+    }
+  }
+
+  let highestNumber = 0;
+  let legacyTicketCount = 0;
+  for (const channel of guild.channels.cache.values()) {
+    if (channel.type !== ChannelType.GuildText) continue;
+    const belongsToTickets =
+      channel.parentId === TICKET_CATEGORY_ID ||
+      channel.topic?.startsWith('ticket-owner:') ||
+      channel.topic?.startsWith('ticket-closed:');
+    if (!belongsToTickets) continue;
+
+    const numberedName = /^(?:ticket|closed)-(\\d+)-/.exec(channel.name);
+    if (numberedName) {
+      highestNumber = Math.max(highestNumber, Number(numberedName[1]));
+    } else if (/^(?:ticket-|closed-)/.test(channel.name)) {
+      legacyTicketCount++;
+    }
+  }
+
+  const savedNumber = Number(counters[guild.id]) || 0;
+  const nextNumber = Math.max(savedNumber, highestNumber + legacyTicketCount) + 1;
+  counters[guild.id] = nextNumber;
+  try {
+    fs.mkdirSync(path.dirname(TICKET_COUNTERS_PATH), { recursive: true });
+    fs.writeFileSync(TICKET_COUNTERS_PATH, JSON.stringify(counters, null, 2));
+  } catch (error) {
+    console.error('Could not save ticket counter:', error);
+  }
+  return nextNumber;
+}
 
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}.`);
@@ -149,12 +196,8 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      const safeName = interaction.user.username
-        .toLowerCase()
-        .replace(/[^a-z0-9-]/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 80) || 'member';
+      const ticketNumber = getNextTicketNumber(interaction.guild);
+      const ticketNumberLabel = String(ticketNumber).padStart(4, '0');
       const permissionOverwrites = [
         {
           id: interaction.guild.roles.everyone.id,
@@ -192,7 +235,7 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const ticket = await interaction.guild.channels.create({
-        name: `ticket-${ticketType.slug}-${safeName}`,
+        name: `ticket-${ticketNumberLabel}-${ticketType.slug}`,
         type: ChannelType.GuildText,
         topic: `ticket-owner:${interaction.user.id}`,
         parent: TICKET_CATEGORY_ID,
