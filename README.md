@@ -7,7 +7,7 @@ A Discord support ticket bot built with Node.js and discord.js.
 - Node.js 20 or newer
 - A Discord application and bot
 - The bot invited with the `bot` and `applications.commands` scopes
-- Bot permissions: Manage Channels, View Channels, Send Messages, Embed Links, and Read Message History
+- Bot permissions: Manage Channels, Manage Messages, View Channels, Send Messages, Embed Links, and Read Message History
 
 ## Setup
 
@@ -15,7 +15,8 @@ A Discord support ticket bot built with Node.js and discord.js.
 2. Copy `.env.example` to `.env`.
 3. Set `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`.
 4. Optionally set `DISCORD_GUILD_ID` to register commands instantly in one development server.
-5. Run `npm start`.
+5. In the Discord Developer Portal, enable **Message Content Intent** under **Bot → Privileged Gateway Intents**.
+6. Run `npm start`.
 
 The bot registers its slash command when it starts. Alternatively, run `npm run deploy`.
 
