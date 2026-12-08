@@ -76,7 +76,7 @@ client.on(Events.MessageCreate, async message => {
       content: message.author.toString() + " Links aren't allowed here.",
       allowedMentions: { users: [message.author.id] },
     });
-    const deleteTimer = setTimeout(() => warning.delete().catch(() => {}), 2_000);
+    const deleteTimer = setTimeout(() => warning.delete().catch(() => {}), 5_000);
     deleteTimer.unref?.();
   } catch (error) {
     console.error('Could not send the link warning:', error);
