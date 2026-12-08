@@ -23,7 +23,13 @@ if (!token || !clientId) {
   throw new Error('Set DISCORD_TOKEN and DISCORD_CLIENT_ID in your environment.');
 }
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
+});
 const creatingTickets = new Set();
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
@@ -49,6 +55,31 @@ client.once(Events.ClientReady, async readyClient => {
     console.log('Registered slash commands.');
   } catch (error) {
     console.error('Could not register slash commands:', error);
+  }
+});
+
+const LINK_PATTERN = /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?:\/\S*)?/i;
+const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
+
+client.on(Events.MessageCreate, async message => {
+  if (!message.guild || message.author.bot || !message.channel.isTextBased()) return;
+
+  const textWithoutEmails = message.content.replace(EMAIL_PATTERN, '');
+  if (!LINK_PATTERN.test(textWithoutEmails)) return;
+
+  await message.delete().catch(error => {
+    console.error('Could not delete a link message:', error);
+  });
+
+  try {
+    const warning = await message.channel.send({
+      content: message.author.toString() + " Links aren't allowed here.",
+      allowedMentions: { users: [message.author.id] },
+    });
+    const deleteTimer = setTimeout(() => warning.delete().catch(() => {}), 2_000);
+    deleteTimer.unref?.();
+  } catch (error) {
+    console.error('Could not send the link warning:', error);
   }
 });
 
