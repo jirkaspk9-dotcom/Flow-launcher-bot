@@ -360,7 +360,7 @@ client.on(Events.InteractionCreate, async interaction => {
         .setLabel('Reopen ticket')
         .setEmoji('🔓')
         .setStyle(ButtonStyle.Primary);
-      await interaction.update({
+      await interaction.message.edit({
         content: '',
         embeds: [closedPanel],
         components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
@@ -445,7 +445,7 @@ client.on(Events.InteractionCreate, async interaction => {
         .setLabel('Close ticket')
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
-      await interaction.update({
+      await interaction.message.edit({
         content: `<@${ownerId}>${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
         embeds: [welcome],
         components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
