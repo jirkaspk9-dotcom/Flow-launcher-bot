@@ -193,6 +193,7 @@ client.on(Events.InteractionCreate, async interaction => {
     });
     const baseName = interaction.channel.name.replace(/^ticket-/, '').replace(/^closed-/, '');
     await interaction.channel.setName(`closed-${baseName}`.slice(0, 100));
+    await interaction.channel.setTopic(`ticket-closed:${ownerId}`);
     await interaction.message.edit({
       content: '🔒 This ticket has been closed.',
       embeds: [],
