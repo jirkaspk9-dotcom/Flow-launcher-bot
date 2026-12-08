@@ -309,10 +309,10 @@ client.on(Events.InteractionCreate, async interaction => {
     return;
   }
 
-  const unclaimMatch = /^ticket:unclaim:(general|bug|media):(\\d+):(\\d+|none)$/.exec(interaction.customId);
+  const unclaimMatch = /^ticket:unclaim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
   if (unclaimMatch) {
     const [, typeId, ownerId, staffRoleId] = unclaimMatch;
-    const ticketTopic = /^ticket-owner:(\\d+):claimed:(\\d+)$/.exec(interaction.channel?.topic || '');
+    const ticketTopic = /^ticket-owner:(\d+):claimed:(\d+)$/.exec(interaction.channel?.topic || '');
     if (!ticketTopic || ticketTopic[1] !== ownerId) {
       await interaction.reply({ content: 'This ticket is not currently claimed.', ephemeral: true });
       return;
