@@ -142,7 +142,7 @@ client.on(Events.InteractionCreate, async interaction => {
     try {
       const existing = interaction.guild.channels.cache.find(channel =>
         channel.type === ChannelType.GuildText &&
-        channel.topic?.startsWith(`ticket-owner:${interaction.user.id}`),
+        (channel.topic === `ticket-owner:${interaction.user.id}` || channel.topic?.startsWith(`ticket-owner:${interaction.user.id}:claimed:`)),
       );
       if (existing) {
         await interaction.editReply(`You already have an open ticket: ${existing}`);
@@ -317,6 +317,8 @@ client.on(Events.InteractionCreate, async interaction => {
     try {
       await interaction.deferUpdate();
       await interaction.channel.permissionOverwrites.edit(ownerId, {
+        ViewChannel: true,
+        ReadMessageHistory: true,
         SendMessages: false,
         AttachFiles: false,
         EmbedLinks: false,
@@ -332,6 +334,8 @@ client.on(Events.InteractionCreate, async interaction => {
       }
       if (claimerId && claimerId !== ownerId) {
         await interaction.channel.permissionOverwrites.edit(claimerId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
           SendMessages: false,
           AttachFiles: false,
           EmbedLinks: false,
