@@ -72,7 +72,7 @@ function getNextTicketNumber(guild) {
       channel.topic?.startsWith('ticket-closed:');
     if (!belongsToTickets) continue;
 
-    const numberedName = /^(?:ticket|closed)-(\\d+)-/.exec(channel.name);
+    const numberedName = /^(?:ticket|closed)-(\d+)-/.exec(channel.name);
     if (numberedName) {
       highestNumber = Math.max(highestNumber, Number(numberedName[1]));
     } else if (/^(?:ticket-|closed-)/.test(channel.name)) {
