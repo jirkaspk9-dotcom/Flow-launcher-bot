@@ -21,6 +21,17 @@ if (!token || !clientId) {
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const creatingTickets = new Set();
+const TICKET_TYPES = [
+  { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
+    description: 'Get help with the launcher or hack client.',
+    prompt: 'Tell us whether you need help with the launcher or hack client, and describe the issue.' },
+  { id: 'bug', slug: 'bug', emoji: '🐛', title: 'Bug Report',
+    description: 'Report a bug or something that is not working correctly.',
+    prompt: 'Describe what happened, what you expected, and how staff can reproduce the bug.' },
+  { id: 'media', slug: 'media', emoji: '🎬', title: 'Media',
+    description: 'Media rank, partnerships, and content questions.',
+    prompt: 'Tell us about your media question, partnership, or content request.' },
+];
 
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}.`);
@@ -46,20 +57,27 @@ client.on(Events.InteractionCreate, async interaction => {
 
     const category = interaction.options.getChannel('category');
     const staffRole = interaction.options.getRole('staff_role');
-    const openButton = new ButtonBuilder()
-      .setCustomId(`ticket:open:${category?.id || 'none'}:${staffRole?.id || 'none'}`)
-      .setLabel('Open a ticket')
-      .setEmoji('🎫')
-      .setStyle(ButtonStyle.Primary);
     const panel = new EmbedBuilder()
-      .setColor(0x5865f2)
-      .setTitle('Need help?')
-      .setDescription('Click the button below to open a private support ticket. Please include the details staff need to help you.')
+      .setColor(0x3498db)
+      .setTitle('🎫 Support')
+      .setDescription('Need a hand? Pick a category and open a ticket.')
+      .addFields(TICKET_TYPES.map(type => ({
+        name: `${type.emoji} ${type.title}`,
+        value: type.description,
+      })))
       .setFooter({ text: 'Please open one ticket at a time.' });
+    const categoryRows = TICKET_TYPES.map(type =>
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`ticket:open:${type.id}:${category?.id || 'none'}:${staffRole?.id || 'none'}`)
+          .setLabel('Open')
+          .setStyle(ButtonStyle.Primary),
+      ),
+    );
 
     await interaction.channel.send({
       embeds: [panel],
-      components: [new ActionRowBuilder().addComponents(openButton)],
+      components: categoryRows,
     });
     await interaction.reply({ content: 'The ticket panel has been posted.', ephemeral: true });
     return;
@@ -67,9 +85,10 @@ client.on(Events.InteractionCreate, async interaction => {
 
   if (!interaction.isButton() || !interaction.inGuild()) return;
 
-  const openMatch = /^ticket:open:(\d+|none):(\d+|none)$/.exec(interaction.customId);
+  const openMatch = /^ticket:open:(general|bug|media):(\d+|none):(\d+|none)$/.exec(interaction.customId);
   if (openMatch) {
-    const [, categoryId, staffRoleId] = openMatch;
+    const [, typeId, categoryId, staffRoleId] = openMatch;
+    const ticketType = TICKET_TYPES.find(type => type.id === typeId);
     const lockKey = `${interaction.guildId}:${interaction.user.id}`;
     if (creatingTickets.has(lockKey)) {
       await interaction.reply({ content: 'Your ticket is being created. Please wait a moment.', ephemeral: true });
@@ -131,12 +150,12 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const ticket = await interaction.guild.channels.create({
-        name: `ticket-${safeName}`,
+        name: `ticket-${ticketType.slug}-${safeName}`,s
         type: ChannelType.GuildText,
         topic: `ticket-owner:${interaction.user.id}`,
         ...(categoryId !== 'none' ? { parent: categoryId } : {}),
         permissionOverwrites,
-        reason: `Support ticket opened by ${interaction.user.tag}`,
+        reason: `${ticketType.title} ticket opened by ${interaction.user.tag}`,s
       });
       const closeButton = new ButtonBuilder()
         .setCustomId(`ticket:close:${interaction.user.id}:${staffRoleId}`)
@@ -144,9 +163,9 @@ client.on(Events.InteractionCreate, async interaction => {
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
       const welcome = new EmbedBuilder()
-        .setColor(0x5865f2)
-        .setTitle('Support Ticket')
-        .setDescription('Please explain what you need help with. A staff member will reply as soon as possible.')
+        .setColor(0x3498db)
+        .setTitle(`${ticketType.emoji} ${ticketType.title}`)
+        .setDescription(`${ticketType.prompt} A staff member will reply as soon as possible.`)
         .setFooter({ text: 'You can close this ticket when your issue is resolved.' });
 
       await ticket.send({
