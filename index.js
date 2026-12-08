@@ -65,7 +65,7 @@ client.on(Events.InteractionCreate, async interaction => {
       .setAccentColor(0x3498db)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          '## 🎫 Support\\nNeed a hand? Pick a category and open a ticket.\\n\\n*Please open one ticket at a time.*',
+          '## 🎫 Support\nNeed a hand? Pick a category and open a ticket.\n\n*Please open one ticket at a time.*',
         ),
       );
 
@@ -73,7 +73,7 @@ client.on(Events.InteractionCreate, async interaction => {
       panel
         .addSeparatorComponents(new SeparatorBuilder())
         .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(`**${type.emoji} ${type.title}**\\n${type.description}`),
+          new TextDisplayBuilder().setContent(`**${type.emoji} ${type.title}**\n${type.description}`),
         )
         .addActionRowComponents(
           new ActionRowBuilder().addComponents(
