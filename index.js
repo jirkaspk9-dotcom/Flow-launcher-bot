@@ -72,7 +72,9 @@ function getNextTicketNumber(guild) {
       channel.topic?.startsWith('ticket-closed:');
     if (!belongsToTickets) continue;
 
-    const numberedName = /^(?:ticket|closed)-(\d+)-/.exec(channel.name);
+    const numberedName =
+      /^(?:closed-)?(?:ticket-)?(\d+)-(?:general|bug|media)$/.exec(channel.name) ||
+      /^(?:closed-)?(?:general|bug|media)-(\d+)$/.exec(channel.name);
     if (numberedName) {
       highestNumber = Math.max(highestNumber, Number(numberedName[1]));
     } else if (/^(?:ticket-|closed-)/.test(channel.name)) {
@@ -235,7 +237,7 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const ticket = await interaction.guild.channels.create({
-        name: `ticket-${ticketNumberLabel}-${ticketType.slug}`,
+        name: `${ticketType.slug}-${ticketNumberLabel}`,
         type: ChannelType.GuildText,
         topic: `ticket-owner:${interaction.user.id}`,
         parent: TICKET_CATEGORY_ID,
@@ -451,8 +453,8 @@ client.on(Events.InteractionCreate, async interaction => {
         });
       }
 
-      const ticketSuffix = interaction.channel.name.replace(/^ticket-/, '');
-      await interaction.channel.setName(`closed-${ticketSuffix}`.slice(0, 100));
+      const ticketName = interaction.channel.name.replace(/^closed-/, '');
+      await interaction.channel.setName('closed-' + ticketName.slice(0, 93));
       await interaction.channel.setTopic(`ticket-closed:${ownerId}${claimerId ? `:claimed:${claimerId}` : ''}`);
 
       const closedPanel = new EmbedBuilder()
@@ -536,7 +538,11 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const suffix = interaction.channel.name.replace(/^closed-/, '');
-      await interaction.channel.setName(`ticket-${suffix}`.slice(0, 100));
+      const legacyNumberedName = /^(?:ticket-)?(\d+)-(general|bug|media)$/.exec(suffix);
+      const reopenedName = legacyNumberedName
+        ? legacyNumberedName[2] + '-' + legacyNumberedName[1]
+        : suffix;
+      await interaction.channel.setName(reopenedName.slice(0, 100));
       await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
 
       const welcome = new EmbedBuilder()
