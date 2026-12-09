@@ -97,7 +97,7 @@ function getNextTicketNumber(guild) {
 }
 
 client.on(Events.GuildMemberAdd, async member => {
-  const welcomeChannel = member.guild.systemChannel || await member.guild.channels.fetch('1563677772545663076').catch(() => null);
+  const welcomeChannel = await member.guild.channels.fetch('1563677773514539108').catch(() => null);
   if (!welcomeChannel?.isTextBased()) return;
 
   const welcome = new EmbedBuilder()
