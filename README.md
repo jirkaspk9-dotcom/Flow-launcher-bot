@@ -14,7 +14,7 @@ A Discord support ticket bot built with Node.js and discord.js.
 1. Run `npm install`.
 2. Copy `.env.example` to `.env`.
 3. Set `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`.
-4. Optionally set `DISCORD_GUILD_ID` to register commands instantly in one development server.
+4. Optionally set `DISCORD_GUILD_ID` to register commands in a specific server; otherwise the bot uses the server containing its configured welcome channel for instant updates.
 5. In the Discord Developer Portal, enable **Message Content Intent** under **Bot → Privileged Gateway Intents**.
 6. Run `npm start`.
 
