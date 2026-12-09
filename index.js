@@ -39,6 +39,7 @@ const claimingTickets = new Set();
 const inviteUses = new Map();
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
+const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
     description: 'Get help with the launcher or hack client.',
@@ -166,6 +167,8 @@ const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.channel.isTextBased()) return;
+
+  if (message.member?.roles.cache.has(LINK_ALLOWED_ROLE_ID)) return;
 
   const textWithoutEmails = message.content.replace(EMAIL_PATTERN, '');
   if (!LINK_PATTERN.test(textWithoutEmails)) return;
