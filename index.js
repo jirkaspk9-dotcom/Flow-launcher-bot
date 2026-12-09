@@ -43,7 +43,8 @@ const RULES_CHANNEL_ID = '1563677775045468302';
 const HONEYPOT_CHANNEL_ID = '1573806151403835605';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
-const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);\nconst RIZZ_LINES = [
+const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);
+const RIZZ_LINES = [
   'Are you a keyboard? Because you’re just my type.',
   'Do you have a map? I keep getting lost in your eyes.',
   'Are you made of copper and tellurium? Because you’re Cu-Te.',
