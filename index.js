@@ -40,6 +40,8 @@ const claimingTickets = new Set();
 const inviteUses = new Map();
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
+const HONEYPOT_CHANNEL_ID = '1573806151403835605';
+const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
 const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);
 const TICKET_TYPES = [
@@ -55,6 +57,46 @@ const TICKET_TYPES = [
 ];
 
 const TICKET_COUNTERS_PATH = path.join(__dirname, 'data', 'ticket-counters.json');
+
+function readHoneypotData() {
+  try {
+    const data = JSON.parse(fs.readFileSync(HONEYPOT_DATA_PATH, 'utf8'));
+    return {
+      count: Number(data.count) || 0,
+      messageId: typeof data.messageId === 'string' ? data.messageId : null,
+    };
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error('Could not read honeypot data:', error);
+    return { count: 0, messageId: null };
+  }
+}
+
+function writeHoneypotData(data) {
+  try {
+    fs.mkdirSync(path.dirname(HONEYPOT_DATA_PATH), { recursive: true });
+    fs.writeFileSync(HONEYPOT_DATA_PATH, JSON.stringify(data, null, 2));
+  } catch (error) {
+    console.error('Could not save honeypot data:', error);
+  }
+}
+
+function buildHoneypotPanel(count) {
+  const panel = new EmbedBuilder()
+    .setColor(0x3498db)
+    .setTitle('Honeypot')
+    .setDescription('> Do not send a message in this channel under any circumstances, or you will be banned from Flow Launcher and might not be able to join back later.')
+    .setFooter({ text: 'This channel is monitored.' });
+  const countButton = new ButtonBuilder()
+    .setCustomId('honeypot:count')
+    .setLabel(`${count} banned`)
+    .setEmoji('👤')
+    .setStyle(ButtonStyle.Secondary)
+    .setDisabled(true);
+  return {
+    embeds: [panel],
+    components: [new ActionRowBuilder().addComponents(countButton)],
+  };
+}
 
 function getNextTicketNumber(guild) {
   let counters = {};
@@ -203,6 +245,27 @@ const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.channel.isTextBased()) return;
 
+  if (message.channelId === HONEYPOT_CHANNEL_ID) {
+    try {
+      await message.delete().catch(() => {});
+      await message.member?.ban({ reason: 'Sent a message in the honeypot channel.' });
+      const data = readHoneypotData();
+      data.count += 1;
+      writeHoneypotData(data);
+
+      const channel = await client.channels.fetch(HONEYPOT_CHANNEL_ID).catch(() => null);
+      const panelMessage = data.messageId ? await channel?.messages.fetch(data.messageId).catch(() => null) : null;
+      if (panelMessage) {
+        await panelMessage.edit(buildHoneypotPanel(data.count)).catch(error => {
+          console.error('Could not update honeypot count:', error);
+        });
+      }
+    } catch (error) {
+      console.error(`Could not apply honeypot ban to ${message.author.id}:`, error);
+    }
+    return;
+  }
+
   if (message.member?.roles.cache.has(LINK_ALLOWED_ROLE_ID)) return;
 
   const textWithoutEmails = message.content.replace(EMAIL_PATTERN, '');
@@ -225,6 +288,29 @@ client.on(Events.MessageCreate, async message => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'honeypot') {
+    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: 'Only server administrators can post the honeypot panel.', ephemeral: true });
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const honeypotChannel = await client.channels.fetch(HONEYPOT_CHANNEL_ID);
+      if (!honeypotChannel?.isTextBased()) throw new Error('Configured honeypot channel is not a text channel.');
+
+      const data = readHoneypotData();
+      const panelMessage = await honeypotChannel.send(buildHoneypotPanel(data.count));
+      data.messageId = panelMessage.id;
+      writeHoneypotData(data);
+      await interaction.editReply(`Honeypot panel posted in <#${HONEYPOT_CHANNEL_ID}>.`);
+    } catch (error) {
+      console.error('Could not post honeypot panel:', error);
+      await interaction.editReply('Could not post the honeypot panel. Check the bot permissions in that channel.');
+    }
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === 'rules') {
     if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
       await interaction.reply({ content: 'Only server administrators can post the rules panel.', ephemeral: true });
