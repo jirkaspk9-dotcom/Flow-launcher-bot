@@ -238,14 +238,22 @@ client.on(Events.GuildMemberAdd, async member => {
 
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}.`);
-  const route = guildId
-    ? Routes.applicationGuildCommands(clientId, guildId)
+  let targetGuildId = guildId;
+  if (!targetGuildId) {
+    const welcomeChannel = await readyClient.channels.fetch('1563677773514539108').catch(() => null);
+    targetGuildId = welcomeChannel?.guildId || null;
+  }
+
+  const route = targetGuildId
+    ? Routes.applicationGuildCommands(clientId, targetGuildId)
     : Routes.applicationCommands(clientId);
   try {
     await new REST({ version: '10' }).setToken(token).put(route, {
       body: commands.map(command => command.toJSON()),
     });
-    console.log('Registered slash commands.');
+    console.log(targetGuildId
+      ? `Registered slash commands in server ${targetGuildId}.`
+      : 'Registered global slash commands.');
   } catch (error) {
     console.error('Could not register slash commands:', error);
   }
