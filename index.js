@@ -265,6 +265,31 @@ const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.channel.isTextBased()) return;
 
+  const deleteCommand = /^\\?delete\\s+(\\d+)$/i.exec(message.content.trim());
+  if (deleteCommand) {
+    if (!message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
+      await message.reply({ content: 'You need the Manage Messages permission to use this command.' }).catch(() => {});
+      return;
+    }
+
+    const amount = Number(deleteCommand[1]);
+    if (amount < 1 || amount > 100) {
+      await message.reply({ content: 'Choose a number between 1 and 100.' }).catch(() => {});
+      return;
+    }
+
+    try {
+      const deleted = await message.channel.bulkDelete(amount + 1, true);
+      const confirmation = await message.channel.send(`🧹 Deleted ${Math.max(0, deleted.size - 1)} message(s).`);
+      const timer = setTimeout(() => confirmation.delete().catch(() => {}), 5_000);
+      timer.unref?.();
+    } catch (error) {
+      console.error('Could not delete messages:', error);
+      await message.reply({ content: 'I could not delete those messages. Check my Manage Messages permission.' }).catch(() => {});
+    }
+    return;
+  }
+
   if (message.channelId === HONEYPOT_CHANNEL_ID) {
     try {
       await message.delete().catch(() => {});
