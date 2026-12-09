@@ -11,13 +11,26 @@ if (!token || !clientId) {
 }
 
 const rest = new REST({ version: '10' }).setToken(token);
-const route = guildId
-  ? Routes.applicationGuildCommands(clientId, guildId)
-  : Routes.applicationCommands(clientId);
 
-rest.put(route, { body: commands.map(command => command.toJSON()) })
-  .then(data => console.log(`Registered ${data.length} command(s).`))
-  .catch(error => {
-    console.error('Could not register commands:', error);
-    process.exitCode = 1;
-  });
+async function deployCommands() {
+  let targetGuildId = guildId;
+  if (!targetGuildId) {
+    try {
+      const welcomeChannel = await rest.get(Routes.channel('1563677773514539108'));
+      targetGuildId = welcomeChannel.guild_id || null;
+    } catch (error) {
+      console.warn('Could not find the welcome channel for instant server command registration; using global commands.', error);
+    }
+  }
+
+  const route = targetGuildId
+    ? Routes.applicationGuildCommands(clientId, targetGuildId)
+    : Routes.applicationCommands(clientId);
+  const data = await rest.put(route, { body: commands.map(command => command.toJSON()) });
+  console.log(`Registered ${data.length} command(s)${targetGuildId ? ` in server ${targetGuildId}` : ' globally'}.`);
+}
+
+deployCommands().catch(error => {
+  console.error('Could not register commands:', error);
+  process.exitCode = 1;
+});
