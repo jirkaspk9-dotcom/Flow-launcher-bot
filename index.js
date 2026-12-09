@@ -30,11 +30,13 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
   GatewayIntentBits.GuildMembers,
+  GatewayIntentBits.GuildInvites,
     GatewayIntentBits.MessageContent,
   ],
 });
 const creatingTickets = new Set();
 const claimingTickets = new Set();
+const inviteUses = new Map();
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
 const TICKET_TYPES = [
@@ -96,7 +98,39 @@ function getNextTicketNumber(guild) {
   return nextNumber;
 }
 
+client.once(Events.ClientReady, async readyClient => {
+  for (const guild of readyClient.guilds.cache.values()) {
+    try {
+      const invites = await guild.invites.fetch();
+      inviteUses.set(guild.id, new Map(invites.map(invite => [invite.code, invite.uses ?? 0])));
+    } catch (error) {
+      console.error(`Could not cache invites for guild ${guild.id}:`, error);
+    }
+  }
+});
+
+client.on(Events.InviteCreate, invite => {
+  const cached = inviteUses.get(invite.guild.id) || new Map();
+  cached.set(invite.code, invite.uses ?? 0);
+  inviteUses.set(invite.guild.id, cached);
+});
+
+client.on(Events.InviteDelete, invite => {
+  inviteUses.get(invite.guild.id)?.delete(invite.code);
+});
+
 client.on(Events.GuildMemberAdd, async member => {
+  let invitedBy = 'Unknown';
+  try {
+    const previous = inviteUses.get(member.guild.id) || new Map();
+    const currentInvites = await member.guild.invites.fetch();
+    const usedInvite = currentInvites.find(invite => (invite.uses ?? 0) > (previous.get(invite.code) ?? 0));
+    if (usedInvite?.inviter) invitedBy = usedInvite.inviter.toString();
+    inviteUses.set(member.guild.id, new Map(currentInvites.map(invite => [invite.code, invite.uses ?? 0])));
+  } catch (error) {
+    console.error(`Could not identify inviter in guild ${member.guild.id}:`, error);
+  }
+
   const welcomeChannel = await member.guild.channels.fetch('1563677773514539108').catch(() => null);
   if (!welcomeChannel?.isTextBased()) return;
 
