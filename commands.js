@@ -9,4 +9,9 @@ module.exports = [
       .setName('staff_role')
       .setDescription('Role that can view and manage tickets')
       .setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('rules')
+    .setDescription('Post the server rules panel.')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 ];
