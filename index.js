@@ -273,8 +273,8 @@ client.on(Events.MessageCreate, async message => {
     }
 
     const amount = Number(deleteCommand[1]);
-    if (amount < 1 || amount > 100) {
-      await message.reply({ content: 'Choose a number between 1 and 100.' }).catch(() => {});
+    if (amount < 1 || amount > 99) {
+      await message.reply({ content: 'Choose a number between 1 and 99.' }).catch(() => {});
       return;
     }
 
