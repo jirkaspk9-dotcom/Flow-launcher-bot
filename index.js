@@ -35,6 +35,7 @@ const client = new Client({
 const creatingTickets = new Set();
 const claimingTickets = new Set();
 const TICKET_CATEGORY_ID = '1563684117890076722';
+const RULES_CHANNEL_ID = '1563677775045468302';
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
     description: 'Get help with the launcher or hack client.',
@@ -135,6 +136,62 @@ client.on(Events.MessageCreate, async message => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'rules') {
+    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: 'Only server administrators can post the rules panel.', ephemeral: true });
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const rulesChannel = await client.channels.fetch(RULES_CHANNEL_ID);
+      if (!rulesChannel?.isTextBased()) {
+        throw new Error('Configured rules channel is not a text channel.');
+      }
+
+      const rulesPanel = new ContainerBuilder()
+        .setAccentColor(0x3498db)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            `## 📜 Server Rules
+
+**1. Do Not Abuse Bugs or Glitches**
+Do not exploit bugs or glitches in the bot or server. If you are caught abusing them, you will be punished accordingly.
+
+**2. Respect Staff's Time**
+Before opening a ticket, ask the community for help. Only open a ticket if the community cannot assist you.
+
+**3. No Advertising**
+Do not advertise items or services you are selling. Advertising other servers, websites, or social media accounts is also prohibited.
+
+**4. Follow Staff Decisions**
+Listen to moderators and staff members. If you disagree with a decision, discuss it respectfully instead of causing drama or arguments.
+
+**5. Be Respectful**
+Treat everyone with respect. Do not be rude, disrespectful, or excessively use swear words.
+
+**6. No Racial Slurs**
+Do not use or attempt to bypass filters to say the N-word or any other racial slurs. This will not be tolerated.
+
+**7. No Spamming**
+Do not spam messages or repeatedly ping members or staff. If you ask a question and receive no response, wait before asking again. Sending the same message more than twice is considered spam.
+
+> ⚠️ Breaking these rules may result in warnings, mutes, kicks, bans, or other punishments depending on the severity of the violation.`,
+          ),
+        );
+
+      await rulesChannel.send({
+        components: [rulesPanel],
+        flags: MessageFlags.IsComponentsV2,
+      });
+      await interaction.editReply(`Rules panel posted in <#${RULES_CHANNEL_ID}>.`);
+    } catch (error) {
+      console.error('Could not post the rules panel:', error);
+      await interaction.editReply('Could not post the rules panel. Check the bot permissions in the rules channel.');
+    }
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === 'ticket-panel') {
     if (!interaction.inGuild() || !interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
       await interaction.reply({ content: 'Only server administrators can post the ticket panel.', ephemeral: true });
