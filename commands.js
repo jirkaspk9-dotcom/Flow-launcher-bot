@@ -11,6 +11,11 @@ module.exports = [
       .setRequired(false)),
 
   new SlashCommandBuilder()
+    .setName('honeypot')
+    .setDescription('Post the honeypot warning panel.')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+
+  new SlashCommandBuilder()
     .setName('rules')
     .setDescription('Post the server rules panel.')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
