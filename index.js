@@ -43,7 +43,18 @@ const RULES_CHANNEL_ID = '1563677775045468302';
 const HONEYPOT_CHANNEL_ID = '1573806151403835605';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
-const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);
+const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);\nconst RIZZ_LINES = [
+  'Are you a keyboard? Because you’re just my type.',
+  'Do you have a map? I keep getting lost in your eyes.',
+  'Are you made of copper and tellurium? Because you’re Cu-Te.',
+  'If smiles were stars, your sky would be full of constellations.',
+  'Do you like science? Because we have great chemistry.',
+  'Are you Wi-Fi? Because I’m feeling a connection.',
+  'I was going to think of a clever line, but your smile distracted me.',
+  'Are you a camera? Because every time I see you, I smile.',
+  'You must be a good song, because I want to hear more about you.',
+  'Is your name Google? Because you have everything I was searching for.',
+];
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
     description: 'Get help with the launcher or hack client.',
@@ -288,6 +299,12 @@ client.on(Events.MessageCreate, async message => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'rizz-ai') {
+    const line = RIZZ_LINES[Math.floor(Math.random() * RIZZ_LINES.length)];
+    await interaction.reply({ content: `💘 ${line}` });
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === 'honeypot') {
     if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
       await interaction.reply({ content: 'Only server administrators can post the honeypot panel.', ephemeral: true });
