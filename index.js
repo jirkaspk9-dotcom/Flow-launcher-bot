@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   ActionRowBuilder,
+  AuditLogEvent,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
@@ -40,6 +41,7 @@ const inviteUses = new Map();
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
+const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
     description: 'Get help with the launcher or hack client.',
@@ -121,6 +123,39 @@ client.on(Events.InviteDelete, invite => {
 });
 
 client.on(Events.GuildMemberAdd, async member => {
+  if (member.user.bot) {
+    try {
+      const auditLogs = await member.guild.fetchAuditLogs({
+        type: AuditLogEvent.BotAdd,
+        limit: 6,
+      });
+      const entry = auditLogs.entries.find(log =>
+        log.target?.id === member.id &&
+        Date.now() - log.createdTimestamp < 30_000
+      );
+
+      if (!entry?.executor) {
+        console.warn(`Could not identify who added bot ${member.id}; leaving it untouched.`);
+        return;
+      }
+
+      if (BOT_INVITE_ALLOWLIST.has(entry.executor.id)) {
+        console.log(`Allowed bot ${member.user.tag}, added by allowlisted user ${entry.executor.tag}.`);
+        return;
+      }
+
+      await member.ban({ reason: `Unauthorized bot added by ${entry.executor.tag}` });
+      await member.guild.members.ban(entry.executor.id, {
+        reason: `Added unauthorized bot ${member.user.tag}`,
+      }).catch(error => {
+        console.error(`Could not ban bot inviter ${entry.executor.id}:`, error);
+      });
+    } catch (error) {
+      console.error(`Could not process newly added bot ${member.id}:`, error);
+    }
+    return;
+  }
+
   let invitedBy = 'Unknown';
   try {
     const previous = inviteUses.get(member.guild.id) || new Map();
