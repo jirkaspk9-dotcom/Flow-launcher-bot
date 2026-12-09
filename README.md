@@ -20,6 +20,10 @@ A Discord support ticket bot built with Node.js and discord.js.
 
 The bot registers its slash command when it starts. Alternatively, run `npm run deploy`.
 
+## Rules panel
+
+A server administrator can run `/rules` to post the blue server rules panel in channel `1563677775045468302`. The command is registered when the bot starts.
+
 ## Ticket setup
 
 A server administrator runs `/ticket-panel` in the channel where the panel should appear and optionally selects the staff role. New tickets are created under category `1563684117890076722`.
