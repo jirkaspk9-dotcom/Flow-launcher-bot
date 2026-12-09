@@ -265,7 +265,7 @@ const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.channel.isTextBased()) return;
 
-  const deleteCommand = /^\\?delete\\s+(\\d+)$/i.exec(message.content.trim());
+  const deleteCommand = /^\?delete\s+(\d+)$/i.exec(message.content.trim());
   if (deleteCommand) {
     if (!message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
       await message.reply({ content: 'You need the Manage Messages permission to use this command.' }).catch(() => {});
