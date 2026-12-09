@@ -2,6 +2,10 @@ const { PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 
 module.exports = [
   new SlashCommandBuilder()
+    .setName('rizz-ai')
+    .setDescription('Get a random, friendly pickup line.'),
+
+  new SlashCommandBuilder()
     .setName('ticket-panel')
     .setDescription('Post the support ticket panel.')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
