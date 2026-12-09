@@ -2,15 +2,6 @@ const { PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 
 module.exports = [
   new SlashCommandBuilder()
-    .setName('ai')
-    .setDescription('Ask the AI a question.')
-    .addStringOption(option => option
-      .setName('question')
-      .setDescription('What would you like to ask?')
-      .setMaxLength(1000)
-      .setRequired(true)),
-
-  new SlashCommandBuilder()
     .setName('rizz-ai')
     .setDescription('Get a random, friendly pickup line.'),
 
