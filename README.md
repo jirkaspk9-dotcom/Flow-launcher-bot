@@ -20,6 +20,10 @@ A Discord support ticket bot built with Node.js and discord.js.
 
 The bot registers its slash command when it starts. Alternatively, run `npm run deploy`.
 
+## Message deletion
+
+Moderators with **Manage Messages** can run `?delete <number>` to delete up to 99 recent messages in the current channel. The command message is deleted too; its confirmation disappears after five seconds.
+
 ## Honeypot
 
 An administrator can run `/honeypot` to post the warning panel in channel `1573806151403835605`. Members who send a message there are banned, and the panel counter increments after a successful ban. The count and panel message ID are saved in `data/honeypot-count.json`; keep the `data` folder on persistent storage to preserve them across restarts. The bot needs **Ban Members** permission.
