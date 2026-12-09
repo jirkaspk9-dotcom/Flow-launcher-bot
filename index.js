@@ -29,6 +29,7 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.GuildMembers,
     GatewayIntentBits.MessageContent,
   ],
 });
@@ -94,6 +95,22 @@ function getNextTicketNumber(guild) {
   }
   return nextNumber;
 }
+
+client.on(Events.GuildMemberAdd, async member => {
+  const welcomeChannel = member.guild.systemChannel;
+  if (!welcomeChannel?.isTextBased()) return;
+
+  const welcome = new EmbedBuilder()
+    .setColor(0x3498db)
+    .setTitle('👋 Welcome to Flow Launcher')
+    .setDescription(`Welcome ${member} to Flow Launcher! Check out <#1563677772545663076> for updates!\n\n🛒 Shop: soon`)
+    .setThumbnail(member.user.displayAvatarURL());
+
+  await welcomeChannel.send({
+    embeds: [welcome],
+    allowedMentions: { users: [member.id] },
+  }).catch(error => console.error('Could not send welcome message:', error));
+});
 
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}.`);
