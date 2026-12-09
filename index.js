@@ -571,6 +571,12 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     }
 
     const claimerId = ticketTopic[2];
+    if (claimingTickets.has(interaction.channelId)) {
+      await interaction.reply({ content: 'This ticket is already being updated.', ephemeral: true });
+      return;
+    }
+
+    claimingTickets.add(interaction.channelId);
     try {
       await interaction.deferUpdate();
       await interaction.channel.permissionOverwrites.edit(ownerId, {
@@ -624,7 +630,9 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       });
     } catch (error) {
       console.error('Ticket close failed:', error);
-      await interaction.followUp({ content: 'Could not close this ticket.', ephemeral: true }).catch(() => {});
+      await interaction.followUp({ content: 'Could not close this ticket. Check the bot permissions and try again.', ephemeral: true }).catch(() => {});
+    } finally {
+      claimingTickets.delete(interaction.channelId);
     }
     return;
   }
