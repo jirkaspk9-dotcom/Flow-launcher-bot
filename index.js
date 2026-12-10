@@ -574,9 +574,10 @@ client.on(Events.InteractionCreate, async interaction => {
     const server = interaction.guild;
     const info = new EmbedBuilder()
       .setColor(0x3498db)
-      .setTitle(server.name)
-      .setThumbnail(server.iconURL({ size: 256 }) || null)
-      .addFields(
+      .setTitle(server.name);
+    const serverIcon = server.iconURL({ size: 256 });
+    if (serverIcon) info.setThumbnail(serverIcon);
+    info.addFields(
         { name: 'Owner', value: '<@' + server.ownerId + '>', inline: true },
         { name: 'Members', value: String(server.memberCount ?? 'Unknown'), inline: true },
         { name: 'Created', value: '<t:' + Math.floor(server.createdTimestamp / 1000) + ':D>', inline: true },
@@ -615,7 +616,7 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
-    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages))) {
       await interaction.reply({ content: 'You need the Manage Messages permission to use this command.', ephemeral: true });
       return;
     }
