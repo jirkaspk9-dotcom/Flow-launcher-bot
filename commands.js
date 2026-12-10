@@ -18,7 +18,6 @@ module.exports = [
   new SlashCommandBuilder()
     .setName('ticket-panel')
     .setDescription('Post the support ticket panel.')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addRoleOption(option => option
       .setName('staff_role')
       .setDescription('Role that can view and manage tickets')
