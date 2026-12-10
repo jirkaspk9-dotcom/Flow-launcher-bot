@@ -3,11 +3,11 @@ const { SlashCommandBuilder } = require('discord.js');
 module.exports = [
   new SlashCommandBuilder()
     .setName('backup')
-    .setDescription('Save a backup of this server structure.')
+    .setDescription('Save a backup of this server structure.'),
 
   new SlashCommandBuilder()
     .setName('build')
-    .setDescription('Restore missing roles and channels from the latest backup.')
+    .setDescription('Restore missing roles and channels from the latest backup.'),
 
   new SlashCommandBuilder()
     .setName('rizz-ai')
@@ -23,9 +23,9 @@ module.exports = [
 
   new SlashCommandBuilder()
     .setName('honeypot')
-    .setDescription('Post the honeypot warning panel.')
+    .setDescription('Post the honeypot warning panel.'),
 
   new SlashCommandBuilder()
     .setName('rules')
-    .setDescription('Post the server rules panel.')
+    .setDescription('Post the server rules panel.'),
 ];
