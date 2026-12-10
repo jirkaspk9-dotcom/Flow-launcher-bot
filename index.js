@@ -739,22 +739,59 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   const closeMatch = /^ticket:close:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
   if (closeMatch) {
     const [, typeId, ownerId, staffRoleId] = closeMatch;
-    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?$/.exec(interaction.channel?.topic || '');
+    let ticketChannel = interaction.channel;
+    let alreadyAcknowledged = false;
+
+    if (claimingTickets.has(interaction.channelId)) {
+      await interaction.deferUpdate();
+      alreadyAcknowledged = true;
+      while (claimingTickets.has(interaction.channelId)) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      ticketChannel = await interaction.guild.channels.fetch(interaction.channelId).catch(() => null);
+    }
+
+    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?$/.exec(ticketChannel?.topic || '');
     if (!ticketTopic || ticketTopic[1] !== ownerId) {
-      await interaction.reply({ content: 'This ticket is already closed or is no longer valid.', ephemeral: true });
+      const message = 'This ticket is already closed or is no longer valid.';
+      if (alreadyAcknowledged) {
+        await interaction.followUp({ content: message, ephemeral: true });
+      } else {
+        await interaction.reply({ content: message, ephemeral: true });
+      }
       return;
     }
 
     const claimerId = ticketTopic[2];
-    if (claimingTickets.has(interaction.channelId)) {
-      await interaction.reply({ content: 'This ticket is already being updated.', ephemeral: true });
-      return;
-    }
-
     claimingTickets.add(interaction.channelId);
+    let closedPanelMessage = null;
     try {
-      await interaction.deferUpdate();
-      await interaction.channel.permissionOverwrites.edit(ownerId, {
+      if (!alreadyAcknowledged) await interaction.deferUpdate();
+
+      const closedPanel = new EmbedBuilder()
+        .setColor(0x3498db)
+        .setTitle('CLOSED TICKET')
+        .setDescription('This ticket is closed. Choose whether to reopen it or delete the channel.')
+        .setFooter({ text: 'Closed by ' + interaction.user.tag });
+
+      const disabledDelete = new ButtonBuilder()
+        .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
+        .setLabel('Delete channel')
+        .setEmoji('🗑️')
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(true);
+      const disabledReopen = new ButtonBuilder()
+        .setCustomId('ticket:reopen:' + typeId + ':' + ownerId + ':' + staffRoleId)
+        .setLabel('Reopen ticket')
+        .setEmoji('🔓')
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(true);
+      closedPanelMessage = await ticketChannel.send({
+        embeds: [closedPanel],
+        components: [new ActionRowBuilder().addComponents(disabledDelete, disabledReopen)],
+      });
+
+      await ticketChannel.permissionOverwrites.edit(ownerId, {
         ViewChannel: true,
         ReadMessageHistory: true,
         SendMessages: false,
@@ -762,7 +799,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         EmbedLinks: false,
       });
       if (staffRoleId !== 'none') {
-        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+        await ticketChannel.permissionOverwrites.edit(staffRoleId, {
           ViewChannel: true,
           ReadMessageHistory: true,
           SendMessages: false,
@@ -771,7 +808,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         });
       }
       if (claimerId && claimerId !== ownerId) {
-        await interaction.channel.permissionOverwrites.edit(claimerId, {
+        await ticketChannel.permissionOverwrites.edit(claimerId, {
           ViewChannel: true,
           ReadMessageHistory: true,
           SendMessages: false,
@@ -780,32 +817,39 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         });
       }
 
-      const ticketName = interaction.channel.name.replace(/^closed-/, '');
-      await interaction.channel.setName('closed-' + ticketName.slice(0, 93));
-      await interaction.channel.setTopic(`ticket-closed:${ownerId}${claimerId ? `:claimed:${claimerId}` : ''}`);
+      const ticketName = ticketChannel.name.replace(/^closed-/, '');
+      await ticketChannel.setName('closed-' + ticketName.slice(0, 93));
+      await ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : ''));
 
-      const closedPanel = new EmbedBuilder()
-        .setColor(0x3498db)
-        .setTitle('CLOSED TICKET')
-        .setDescription('This ticket has been closed. You can reopen it if you still need help, or delete this channel.');
       const deleteButton = new ButtonBuilder()
-        .setCustomId(`ticket:delete:${ownerId}:${staffRoleId}`)
+        .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
         .setLabel('Delete channel')
         .setEmoji('🗑️')
         .setStyle(ButtonStyle.Danger);
       const reopenButton = new ButtonBuilder()
-        .setCustomId(`ticket:reopen:${typeId}:${ownerId}:${staffRoleId}`)
+        .setCustomId('ticket:reopen:' + typeId + ':' + ownerId + ':' + staffRoleId)
         .setLabel('Reopen ticket')
         .setEmoji('🔓')
         .setStyle(ButtonStyle.Primary);
-      await interaction.message.edit({
-        content: '',
-        embeds: [closedPanel],
+      await closedPanelMessage.edit({
         components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
+      });
+      await interaction.message.edit({
+        content: 'Ticket closed. See the latest message for next steps.',
+        components: [],
       });
     } catch (error) {
       console.error('Ticket close failed:', error);
-      await interaction.followUp({ content: 'Could not close this ticket. Check the bot permissions and try again.', ephemeral: true }).catch(() => {});
+      if (closedPanelMessage) {
+        await closedPanelMessage.edit({
+          content: 'Ticket close did not finish. Please contact a server administrator.',
+          components: [],
+        }).catch(() => {});
+      }
+      await interaction.followUp({
+        content: 'Could not close this ticket. Check the bot permissions and try again.',
+        ephemeral: true,
+      }).catch(() => {});
     } finally {
       claimingTickets.delete(interaction.channelId);
     }
