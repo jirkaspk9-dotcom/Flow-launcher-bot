@@ -856,6 +856,31 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     return;
   }
 
+  const deleteConfirmMatch = /^ticket:delete-confirm:(\d+):(\d+)$/.exec(interaction.customId);
+  if (deleteConfirmMatch) {
+    const [, ownerId, confirmUserId] = deleteConfirmMatch;
+    if (interaction.user.id !== confirmUserId) {
+      await interaction.reply({ content: 'Only the person who requested deletion can confirm it.', ephemeral: true });
+      return;
+    }
+    if (!interaction.channel?.topic?.startsWith('ticket-closed:' + ownerId)) {
+      await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
+      return;
+    }
+
+    await interaction.update({ content: 'Deleting this ticket channel…', components: [] });
+    await interaction.channel.delete('Ticket deletion confirmed by ' + interaction.user.tag).catch(error => {
+      console.error('Ticket channel deletion failed:', error);
+    });
+    return;
+  }
+
+  const deleteCancelMatch = /^ticket:delete-cancel:(\d+)$/.exec(interaction.customId);
+  if (deleteCancelMatch) {
+    await interaction.update({ content: 'Ticket deletion cancelled.', components: [] });
+    return;
+  }
+
   const deleteMatch = /^ticket:delete:(\d+):(\d+|none)$/.exec(interaction.customId);
   if (deleteMatch) {
     const [, ownerId, staffRoleId] = deleteMatch;
@@ -865,14 +890,24 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       await interaction.reply({ content: 'Only ticket staff or administrators can delete this channel.', ephemeral: true });
       return;
     }
-    if (!interaction.channel?.topic?.startsWith(`ticket-closed:${ownerId}`)) {
+    if (!interaction.channel?.topic?.startsWith('ticket-closed:' + ownerId)) {
       await interaction.reply({ content: 'Close this ticket before deleting its channel.', ephemeral: true });
       return;
     }
 
-    await interaction.reply({ content: 'Deleting this ticket channel.', ephemeral: true });
-    await interaction.channel.delete(`Ticket deleted by ${interaction.user.tag}`).catch(error => {
-      console.error('Ticket channel deletion failed:', error);
+    const confirmButton = new ButtonBuilder()
+      .setCustomId('ticket:delete-confirm:' + ownerId + ':' + interaction.user.id)
+      .setLabel('Confirm delete')
+      .setEmoji('🗑️')
+      .setStyle(ButtonStyle.Danger);
+    const cancelButton = new ButtonBuilder()
+      .setCustomId('ticket:delete-cancel:' + ownerId)
+      .setLabel('Cancel')
+      .setStyle(ButtonStyle.Secondary);
+    await interaction.reply({
+      content: 'Are you sure you want to permanently delete this ticket channel?',
+      components: [new ActionRowBuilder().addComponents(confirmButton, cancelButton)],
+      ephemeral: true,
     });
     return;
   }
