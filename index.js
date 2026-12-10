@@ -1283,53 +1283,6 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         )
         .setFooter({ text: 'Ticket controls • Deletion requires confirmation' });
 
-      const disabledDelete = new ButtonBuilder()
-        .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
-        .setLabel('Delete ticket')
-        .setEmoji('🗑️')
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(true);
-      const disabledReopen = new ButtonBuilder()
-        .setCustomId('ticket:reopen:' + typeId + ':' + ownerId + ':' + staffRoleId)
-        .setLabel('Reopen ticket')
-        .setEmoji('🔓')
-        .setStyle(ButtonStyle.Primary)
-        .setDisabled(true);
-      closedPanelMessage = await ticketChannel.send({
-        embeds: [closedPanel],
-        components: [new ActionRowBuilder().addComponents(disabledDelete, disabledReopen)],
-      });
-
-      await ticketChannel.permissionOverwrites.edit(ownerId, {
-        ViewChannel: true,
-        ReadMessageHistory: true,
-        SendMessages: false,
-        AttachFiles: false,
-        EmbedLinks: false,
-      });
-      if (staffRoleId !== 'none') {
-        await ticketChannel.permissionOverwrites.edit(staffRoleId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: false,
-          AttachFiles: false,
-          EmbedLinks: false,
-        });
-      }
-      if (claimerId && claimerId !== ownerId) {
-        await ticketChannel.permissionOverwrites.edit(claimerId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: false,
-          AttachFiles: false,
-          EmbedLinks: false,
-        });
-      }
-
-      const ticketName = ticketChannel.name.replace(/^closed-/, '');
-      await ticketChannel.setName('closed-' + ticketName.slice(0, 93));
-      await ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : '') + (ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''));
-
       const deleteButton = new ButtonBuilder()
         .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
         .setLabel('Delete ticket')
@@ -1340,18 +1293,44 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setLabel('Reopen ticket')
         .setEmoji('🔓')
         .setStyle(ButtonStyle.Primary);
-      await closedPanelMessage.edit({
+
+      const closingUpdates = [
+        ticketChannel.permissionOverwrites.edit(ownerId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: false,
+          AttachFiles: false,
+          EmbedLinks: false,
+        }),
+        ticketChannel.setName('closed-' + ticketChannel.name.replace(/^closed-/, '').slice(0, 93)),
+        ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : '') + (ticketTopic[3] ? ':opening:' + ticketTopic[3] : '')),
+      ];
+      if (staffRoleId !== 'none') {
+        closingUpdates.push(ticketChannel.permissionOverwrites.edit(staffRoleId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: false,
+          AttachFiles: false,
+          EmbedLinks: false,
+        }));
+      }
+      if (claimerId && claimerId !== ownerId) {
+        closingUpdates.push(ticketChannel.permissionOverwrites.edit(claimerId, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: false,
+          AttachFiles: false,
+          EmbedLinks: false,
+        }));
+      }
+      await Promise.all(closingUpdates);
+
+      closedPanelMessage = await ticketChannel.send({
+        embeds: [closedPanel],
         components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
       });
-      try {
-        await sendTicketRatingRequest(ticketChannel, ownerId, interaction.user, ticketType, ticketTopic[3]);
-      } catch (error) {
-        console.error('Could not send ticket rating DM:', error);
-      }
-      await interaction.message.edit({
-        content: '🔒 **Ticket closed**  •  Use the panel below to reopen or delete this ticket.',
-        components: [],
-      });
+      void sendTicketRatingRequest(ticketChannel, ownerId, interaction.user, ticketType, ticketTopic[3])
+        .catch(error => console.error('Could not send ticket rating DM:', error));
     } catch (error) {
       console.error('Ticket close failed:', error);
       if (closedPanelMessage) {
