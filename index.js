@@ -20,6 +20,7 @@ const {
   TextDisplayBuilder,
 } = require('discord.js');
 const commands = require('./commands');
+const { createServerBackup, buildServerFromBackup } = require('./server-backup');
 
 const { DISCORD_TOKEN: token, DISCORD_CLIENT_ID: clientId, DISCORD_GUILD_ID: guildId } = process.env;
 if (!token || !clientId) {
@@ -333,6 +334,42 @@ client.on(Events.MessageCreate, async message => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (
+    interaction.isChatInputCommand() &&
+    ['backup', 'build'].includes(interaction.commandName)
+  ) {
+    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: 'Only server administrators can use this command.', ephemeral: true });
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      if (interaction.commandName === 'backup') {
+        const result = await createServerBackup(interaction.guild);
+        await interaction.editReply(
+          `Server backup saved: ${result.roles} roles and ${result.channels} channels. Keep the host's data folder persistent.`,
+        );
+        return;
+      }
+
+      const result = await buildServerFromBackup(interaction.guild);
+      const summary = [
+        `Restore finished: ${result.rolesRestored} roles and ${result.channelsRestored} channels are present.`,
+        ...result.errors.slice(0, 5),
+      ].join('\n');
+      await interaction.editReply(summary.slice(0, 1900));
+    } catch (error) {
+      console.error(`Server ${interaction.commandName} failed:`, error);
+      await interaction.editReply(
+        interaction.commandName === 'build'
+          ? 'Could not restore the server structure. Run /backup first and check the bot permissions.'
+          : 'Could not save the server backup. Check the host storage and try again.',
+      );
+    }
+    return;
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === 'rizz-ai') {
     const line = RIZZ_LINES[Math.floor(Math.random() * RIZZ_LINES.length)];
     await interaction.reply({ content: `💘 ${line}` });
