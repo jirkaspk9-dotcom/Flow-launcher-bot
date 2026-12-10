@@ -157,3 +157,4 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 
 /data/ticket-counters.json
+/data/server-backup-*.json
