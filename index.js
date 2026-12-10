@@ -59,6 +59,14 @@ const BOT_INVITE_PERMISSIONS =
   PermissionFlagsBits.ManageThreads;
 
 const BOT_INVITE_ALLOWLIST = new Set([BOT_OWNER_ID, '1234613537016643718']);
+
+function interactionHasRole(interaction, roleId) {
+  if (!roleId || roleId === 'none') return false;
+  const roles = interaction.member?.roles;
+  if (roles?.cache?.has) return roles.cache.has(roleId);
+  return Array.isArray(roles) && roles.includes(roleId);
+}
+
 const RIZZ_LINES = [
   'Are you a keyboard? Because you’re just my type.',
   'Do you have a map? I keep getting lost in your eyes.',
@@ -467,6 +475,7 @@ client.on(Events.MessageCreate, async message => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  try {
   if (interaction.isChatInputCommand() && interaction.commandName === 'add') {
     if (interaction.user.id !== BOT_OWNER_ID) {
       await interaction.reply({ content: 'Only the bot owner can generate an invite link.', ephemeral: true });
@@ -762,7 +771,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   const claimMatch = /^ticket:claim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
   if (claimMatch) {
     const [, typeId, ownerId, staffRoleId] = claimMatch;
-    const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
+    const isStaff = staffRoleId !== 'none' && interactionHasRole(interaction, staffRoleId);
     const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
     if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
       await interaction.reply({ content: 'Only ticket staff or administrators can claim this ticket.', ephemeral: true });
@@ -1043,7 +1052,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   const deleteMatch = /^ticket:delete:(\d+):(\d+|none)$/.exec(interaction.customId);
   if (deleteMatch) {
     const [, ownerId, staffRoleId] = deleteMatch;
-    const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
+    const isStaff = staffRoleId !== 'none' && interactionHasRole(interaction, staffRoleId);
     const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
     if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
       await interaction.reply({ content: 'Only ticket staff or administrators can delete this channel.', ephemeral: true });
@@ -1140,6 +1149,16 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     return;
   }
 
+  } catch (error) {
+    console.error('Interaction handler failed:', error);
+    if (!interaction.isRepliable()) return;
+    const response = { content: 'Something went wrong while handling that interaction. Please try again.', ephemeral: true };
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(response).catch(() => {});
+    } else {
+      await interaction.reply(response).catch(() => {});
+    }
+  }
 });
 
 client.login(token).catch(error => {
