@@ -71,9 +71,9 @@ Configure the bot's role above roles it needs to manage. For moderation actions,
 
 ## Server backup
 
-Administrators and the bot owner can run `/backup` to save supported roles and channel structure to `data/server-backup-<server-id>.json`. Run `/build` to restore missing roles and channels and reapply saved channel permissions.
+Administrators and the bot owner can run `/backup` to save supported roles and channel structure to `data/server-backup-<server-id>.json`. Supported channels include categories, text, announcement, voice, stage, and forum channels. Run `/build` to restore missing roles and channels and reapply saved channel settings and permissions. The restore prefers original channel IDs and avoids matching one live channel to multiple saved entries. Its response shows the snapshot time, saved channel count, and channel restore errors.
 
-Backups include supported server structure and permission overwrites. They do not include messages, members, bans, integrations, webhooks, or the server itself. Keep persistent `data/` storage and verify a backup exists before attempting a restore.
+Backups include supported server structure and permission overwrites. They do not include messages, members, bans, integrations, webhooks, or the server itself. Keep persistent `data/` storage and verify a backup exists before attempting a restore. If a channel was deleted before the latest backup, it cannot be recreated from that snapshot.
 
 ## Owner emergency leave
 
