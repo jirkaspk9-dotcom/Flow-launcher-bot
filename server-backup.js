@@ -1,0 +1,184 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { ChannelType } = require('discord.js');
+
+const DATA_DIR = path.join(__dirname, 'data');
+const supportedChannelTypes = new Set([
+  ChannelType.GuildCategory,
+  ChannelType.GuildText,
+  ChannelType.GuildAnnouncement,
+  ChannelType.GuildVoice,
+  ChannelType.GuildStageVoice,
+]);
+
+function backupPath(guildId) {
+  return path.join(DATA_DIR, 'server-backup-' + guildId + '.json');
+}
+
+async function createServerBackup(guild) {
+  const [roles, channels] = await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
+  const roleList = [...roles.values()]
+    .filter(role => role.id !== guild.id && !role.managed)
+    .map(role => ({
+      id: role.id,
+      name: role.name,
+      color: role.color,
+      hoist: role.hoist,
+      mentionable: role.mentionable,
+      permissions: role.permissions.bitfield.toString(),
+      position: role.position,
+    }));
+
+  const channelList = [...channels.values()]
+    .filter(channel => supportedChannelTypes.has(channel.type))
+    .map(channel => ({
+      id: channel.id,
+      name: channel.name,
+      type: channel.type,
+      parentId: channel.parentId || null,
+      parentName: channel.parent?.name || null,
+      position: channel.position,
+      topic: 'topic' in channel ? channel.topic : null,
+      nsfw: 'nsfw' in channel ? channel.nsfw : false,
+      rateLimitPerUser: 'rateLimitPerUser' in channel ? channel.rateLimitPerUser : 0,
+      bitrate: 'bitrate' in channel ? channel.bitrate : null,
+      userLimit: 'userLimit' in channel ? channel.userLimit : null,
+      permissionOverwrites: channel.permissionOverwrites.cache.map(overwrite => ({
+        id: overwrite.id,
+        type: overwrite.type,
+        roleName: overwrite.type === 0 ? roles.get(overwrite.id)?.name || null : null,
+        allow: overwrite.allow.bitfield.toString(),
+        deny: overwrite.deny.bitfield.toString(),
+      })),
+    }));
+
+  const backup = {
+    version: 1,
+    guildId: guild.id,
+    guildName: guild.name,
+    createdAt: new Date().toISOString(),
+    roles: roleList,
+    channels: channelList,
+  };
+
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(backupPath(guild.id), JSON.stringify(backup, null, 2));
+  return {
+    roles: roleList.length,
+    channels: channelList.length,
+    createdAt: backup.createdAt,
+  };
+}
+
+async function buildServerFromBackup(guild) {
+  const file = backupPath(guild.id);
+  if (!fs.existsSync(file)) {
+    throw new Error('No backup found. Run /backup first.');
+  }
+
+  const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (backup.guildId !== guild.id || backup.version !== 1) {
+    throw new Error('The saved backup does not match this server or has an unsupported version.');
+  }
+
+  const errors = [];
+  const rolesByOldId = new Map([[guild.id, guild.id]]);
+  const roles = await guild.roles.fetch();
+
+  for (const savedRole of [...backup.roles].sort((a, b) => a.position - b.position)) {
+    try {
+      let role = roles.find(existing => existing.name === savedRole.name && !existing.managed);
+      if (!role) {
+        role = await guild.roles.create({
+          name: savedRole.name,
+          color: savedRole.color,
+          hoist: savedRole.hoist,
+          mentionable: savedRole.mentionable,
+          permissions: savedRole.permissions,
+          reason: 'Restore server structure from backup',
+        });
+      }
+      rolesByOldId.set(savedRole.id, role.id);
+      if (!role.managed && role.position !== savedRole.position) {
+        await role.setPosition(savedRole.position).catch(error => {
+          errors.push('Could not restore position for role ' + savedRole.name + ': ' + error.message);
+        });
+      }
+    } catch (error) {
+      errors.push('Could not restore role ' + savedRole.name + ': ' + error.message);
+    }
+  }
+
+  const channels = await guild.channels.fetch();
+  const channelsByOldId = new Map();
+  const orderedChannels = [...backup.channels].sort((a, b) => {
+    const categoryOrder = Number(b.type === ChannelType.GuildCategory) - Number(a.type === ChannelType.GuildCategory);
+    return categoryOrder || a.position - b.position;
+  });
+
+  for (const savedChannel of orderedChannels) {
+    try {
+      const expectedParentName = savedChannel.parentName;
+      let channel = channels.find(existing =>
+        existing.type === savedChannel.type &&
+        existing.name === savedChannel.name &&
+        (existing.parent?.name || null) === expectedParentName
+      );
+
+      const permissionOverwrites = savedChannel.permissionOverwrites.flatMap(overwrite => {
+        let targetId = overwrite.id;
+        if (overwrite.type === 0) {
+          targetId = rolesByOldId.get(overwrite.id);
+          if (!targetId && overwrite.roleName) {
+            targetId = roles.find(role => role.name === overwrite.roleName)?.id;
+          }
+          if (!targetId) return [];
+        }
+        return [{
+          id: targetId,
+          type: overwrite.type,
+          allow: overwrite.allow,
+          deny: overwrite.deny,
+        }];
+      });
+
+      if (!channel) {
+        const options = {
+          name: savedChannel.name,
+          type: savedChannel.type,
+          permissionOverwrites,
+          reason: 'Restore server structure from backup',
+        };
+        if (savedChannel.parentId && channelsByOldId.has(savedChannel.parentId)) {
+          options.parent = channelsByOldId.get(savedChannel.parentId);
+        }
+        if (savedChannel.type !== ChannelType.GuildCategory) options.position = savedChannel.position;
+        if (savedChannel.topic) options.topic = savedChannel.topic;
+        if (savedChannel.nsfw) options.nsfw = true;
+        if (savedChannel.rateLimitPerUser) options.rateLimitPerUser = savedChannel.rateLimitPerUser;
+        if (savedChannel.bitrate) options.bitrate = savedChannel.bitrate;
+        if (savedChannel.userLimit) options.userLimit = savedChannel.userLimit;
+        channel = await guild.channels.create(options);
+        channels.set(channel.id, channel);
+      } else {
+        const existingCategory = savedChannel.parentId && channelsByOldId.get(savedChannel.parentId);
+        if (existingCategory && channel.parentId !== existingCategory) {
+          await channel.setParent(existingCategory, { lockPermissions: false });
+        }
+        await channel.permissionOverwrites.set(permissionOverwrites, 'Restore permissions from backup');
+      }
+
+      channelsByOldId.set(savedChannel.id, channel.id);
+    } catch (error) {
+      errors.push('Could not restore channel ' + savedChannel.name + ': ' + error.message);
+    }
+  }
+
+  return {
+    rolesRestored: rolesByOldId.size - 1,
+    channelsRestored: channelsByOldId.size,
+    errors,
+  };
+}
+
+module.exports = { createServerBackup, buildServerFromBackup };
