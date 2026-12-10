@@ -44,7 +44,8 @@ const RULES_CHANNEL_ID = '1563677775045468302';
 const HONEYPOT_CHANNEL_ID = '1573806151403835605';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
-const BOT_INVITE_ALLOWLIST = new Set(['1512070602394177675', '1234613537016643718']);
+const BOT_OWNER_ID = '1512070602394177675';
+const BOT_INVITE_ALLOWLIST = new Set([BOT_OWNER_ID, '1234613537016643718']);
 const RIZZ_LINES = [
   'Are you a keyboard? Because you’re just my type.',
   'Do you have a map? I keep getting lost in your eyes.',
@@ -268,7 +269,7 @@ client.on(Events.MessageCreate, async message => {
 
   const deleteCommand = /^\?delete\s+(\d+)$/i.exec(message.content.trim());
   if (deleteCommand) {
-    if (!message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
+    if (message.author.id !== BOT_OWNER_ID && !message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
       await message.reply({ content: 'You need the Manage Messages permission to use this command.' }).catch(() => {});
       return;
     }
@@ -338,7 +339,7 @@ client.on(Events.InteractionCreate, async interaction => {
     interaction.isChatInputCommand() &&
     ['backup', 'build'].includes(interaction.commandName)
   ) {
-    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
       await interaction.reply({ content: 'Only server administrators can use this command.', ephemeral: true });
       return;
     }
@@ -377,7 +378,7 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'honeypot') {
-    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
       await interaction.reply({ content: 'Only server administrators can post the honeypot panel.', ephemeral: true });
       return;
     }
@@ -400,7 +401,7 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'rules') {
-    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
       await interaction.reply({ content: 'Only server administrators can post the rules panel.', ephemeral: true });
       return;
     }
@@ -456,7 +457,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   }
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'ticket-panel') {
-    if (!interaction.inGuild() || !interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
       await interaction.reply({ content: 'Only server administrators can post the ticket panel.', ephemeral: true });
       return;
     }
@@ -604,7 +605,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     const [, typeId, ownerId, staffRoleId] = claimMatch;
     const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
     const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-    if (!isStaff && !isAdmin) {
+    if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
       await interaction.reply({ content: 'Only ticket staff or administrators can claim this ticket.', ephemeral: true });
       return;
     }
@@ -685,7 +686,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
     const claimerId = ticketTopic[2];
     const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-    if (interaction.user.id !== claimerId && !isAdmin) {
+    if (interaction.user.id !== claimerId && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
       await interaction.reply({ content: 'Only the staff member who claimed this ticket or an administrator can unclaim it.', ephemeral: true });
       return;
     }
