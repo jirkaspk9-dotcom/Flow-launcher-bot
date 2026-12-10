@@ -111,6 +111,7 @@ async function buildServerFromBackup(guild) {
 
   const channels = await guild.channels.fetch();
   const channelsByOldId = new Map();
+  const matchedChannelIds = new Set();
   const orderedChannels = [...backup.channels].sort((a, b) => {
     const categoryOrder = Number(b.type === ChannelType.GuildCategory) - Number(a.type === ChannelType.GuildCategory);
     return categoryOrder || a.position - b.position;
@@ -119,11 +120,22 @@ async function buildServerFromBackup(guild) {
   for (const savedChannel of orderedChannels) {
     try {
       const expectedParentName = savedChannel.parentName;
-      let channel = channels.find(existing =>
-        existing.type === savedChannel.type &&
-        existing.name === savedChannel.name &&
-        (existing.parent?.name || null) === expectedParentName
-      );
+      const expectedParentId = savedChannel.parentId
+        ? channelsByOldId.get(savedChannel.parentId)
+        : null;
+      let channel = channels.get(savedChannel.id);
+      if (channel && channel.type !== savedChannel.type) channel = null;
+
+      if (!channel) {
+        channel = channels.find(existing =>
+          !matchedChannelIds.has(existing.id) &&
+          existing.type === savedChannel.type &&
+          existing.name === savedChannel.name &&
+          (expectedParentId
+            ? existing.parentId === expectedParentId
+            : (existing.parent?.name || null) === expectedParentName)
+        );
+      }
 
       const permissionOverwrites = savedChannel.permissionOverwrites.flatMap(overwrite => {
         let targetId = overwrite.id;
@@ -152,7 +164,7 @@ async function buildServerFromBackup(guild) {
         if (savedChannel.parentId && channelsByOldId.has(savedChannel.parentId)) {
           options.parent = channelsByOldId.get(savedChannel.parentId);
         }
-        if (savedChannel.type !== ChannelType.GuildCategory) options.position = savedChannel.position;
+        options.position = savedChannel.position;
         if (savedChannel.topic) options.topic = savedChannel.topic;
         if (savedChannel.nsfw) options.nsfw = true;
         if (savedChannel.rateLimitPerUser) options.rateLimitPerUser = savedChannel.rateLimitPerUser;
@@ -165,9 +177,21 @@ async function buildServerFromBackup(guild) {
         if (existingCategory && channel.parentId !== existingCategory) {
           await channel.setParent(existingCategory, { lockPermissions: false });
         }
+
+        const editOptions = {
+          name: savedChannel.name,
+          position: savedChannel.position,
+        };
+        if ('topic' in channel) editOptions.topic = savedChannel.topic;
+        if ('nsfw' in channel) editOptions.nsfw = savedChannel.nsfw;
+        if ('rateLimitPerUser' in channel) editOptions.rateLimitPerUser = savedChannel.rateLimitPerUser;
+        if ('bitrate' in channel && savedChannel.bitrate) editOptions.bitrate = savedChannel.bitrate;
+        if ('userLimit' in channel) editOptions.userLimit = savedChannel.userLimit;
+        await channel.edit(editOptions, 'Restore channel settings from backup');
         await channel.permissionOverwrites.set(permissionOverwrites, 'Restore permissions from backup');
       }
 
+      matchedChannelIds.add(channel.id);
       channelsByOldId.set(savedChannel.id, channel.id);
     } catch (error) {
       errors.push('Could not restore channel ' + savedChannel.name + ': ' + error.message);
@@ -177,6 +201,8 @@ async function buildServerFromBackup(guild) {
   return {
     rolesRestored: rolesByOldId.size - 1,
     channelsRestored: channelsByOldId.size,
+    channelsInBackup: backup.channels.length,
+    backupCreatedAt: backup.createdAt,
     errors,
   };
 }
