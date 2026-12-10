@@ -9,6 +9,7 @@ const supportedChannelTypes = new Set([
   ChannelType.GuildAnnouncement,
   ChannelType.GuildVoice,
   ChannelType.GuildStageVoice,
+  ChannelType.GuildForum,
 ]);
 
 function backupPath(guildId) {
@@ -43,6 +44,20 @@ async function createServerBackup(guild) {
       rateLimitPerUser: 'rateLimitPerUser' in channel ? channel.rateLimitPerUser : 0,
       bitrate: 'bitrate' in channel ? channel.bitrate : null,
       userLimit: 'userLimit' in channel ? channel.userLimit : null,
+      availableTags: 'availableTags' in channel
+        ? channel.availableTags.map(tag => ({
+            name: tag.name,
+            moderated: tag.moderated,
+            emojiId: tag.emojiId,
+            emojiName: tag.emojiName,
+          }))
+        : null,
+      defaultReactionEmoji: 'defaultReactionEmoji' in channel ? channel.defaultReactionEmoji : null,
+      defaultSortOrder: 'defaultSortOrder' in channel ? channel.defaultSortOrder : null,
+      defaultForumLayout: 'defaultForumLayout' in channel ? channel.defaultForumLayout : null,
+      defaultThreadRateLimitPerUser: 'defaultThreadRateLimitPerUser' in channel
+        ? channel.defaultThreadRateLimitPerUser
+        : null,
       permissionOverwrites: channel.permissionOverwrites.cache.map(overwrite => ({
         id: overwrite.id,
         type: overwrite.type,
@@ -170,6 +185,17 @@ async function buildServerFromBackup(guild) {
         if (savedChannel.rateLimitPerUser) options.rateLimitPerUser = savedChannel.rateLimitPerUser;
         if (savedChannel.bitrate) options.bitrate = savedChannel.bitrate;
         if (savedChannel.userLimit) options.userLimit = savedChannel.userLimit;
+        if (savedChannel.availableTags) options.availableTags = savedChannel.availableTags;
+        if (savedChannel.defaultReactionEmoji) options.defaultReactionEmoji = savedChannel.defaultReactionEmoji;
+        if (savedChannel.defaultSortOrder !== null && savedChannel.defaultSortOrder !== undefined) {
+          options.defaultSortOrder = savedChannel.defaultSortOrder;
+        }
+        if (savedChannel.defaultForumLayout !== null && savedChannel.defaultForumLayout !== undefined) {
+          options.defaultForumLayout = savedChannel.defaultForumLayout;
+        }
+        if (savedChannel.defaultThreadRateLimitPerUser) {
+          options.defaultThreadRateLimitPerUser = savedChannel.defaultThreadRateLimitPerUser;
+        }
         channel = await guild.channels.create(options);
         channels.set(channel.id, channel);
       } else {
@@ -187,6 +213,21 @@ async function buildServerFromBackup(guild) {
         if ('rateLimitPerUser' in channel) editOptions.rateLimitPerUser = savedChannel.rateLimitPerUser;
         if ('bitrate' in channel && savedChannel.bitrate) editOptions.bitrate = savedChannel.bitrate;
         if ('userLimit' in channel) editOptions.userLimit = savedChannel.userLimit;
+        if ('availableTags' in channel && savedChannel.availableTags) {
+          editOptions.availableTags = savedChannel.availableTags;
+        }
+        if ('defaultReactionEmoji' in channel && savedChannel.defaultReactionEmoji) {
+          editOptions.defaultReactionEmoji = savedChannel.defaultReactionEmoji;
+        }
+        if ('defaultSortOrder' in channel && savedChannel.defaultSortOrder !== null) {
+          editOptions.defaultSortOrder = savedChannel.defaultSortOrder;
+        }
+        if ('defaultForumLayout' in channel && savedChannel.defaultForumLayout !== null) {
+          editOptions.defaultForumLayout = savedChannel.defaultForumLayout;
+        }
+        if ('defaultThreadRateLimitPerUser' in channel && savedChannel.defaultThreadRateLimitPerUser !== null) {
+          editOptions.defaultThreadRateLimitPerUser = savedChannel.defaultThreadRateLimitPerUser;
+        }
         await channel.edit(editOptions, 'Restore channel settings from backup');
         await channel.permissionOverwrites.set(permissionOverwrites, 'Restore permissions from backup');
       }
