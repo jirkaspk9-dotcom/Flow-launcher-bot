@@ -13,7 +13,10 @@ const {
   Events,
   GatewayIntentBits,
   MessageFlags,
+  ModalBuilder,
   PermissionFlagsBits,
+  TextInputBuilder,
+  TextInputStyle,
   REST,
   Routes,
   SeparatorBuilder,
@@ -38,11 +41,14 @@ const client = new Client({
 });
 const creatingTickets = new Set();
 const claimingTickets = new Set();
+const requestedTicketRatings = new Set();
+const submittedTicketRatings = new Set();
 const leavingGuilds = new Set();
 const inviteUses = new Map();
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
 const HONEYPOT_CHANNEL_ID = '1573806151403835605';
+const TICKET_RATINGS_CHANNEL_ID = '1573498937061412947';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
 const BOT_OWNER_ID = '1512070602394177675';
@@ -105,12 +111,18 @@ const RIZZ_LINES = [
 const TICKET_TYPES = [
   { id: 'general', slug: 'general', emoji: '💬', title: 'General Support', buttonLabel: 'General Support',
     description: 'Help with the launcher or hack client.',
+    questionLabel: 'What do you need help with?',
+    placeholder: 'Describe your launcher or hack client issue and what you have tried.',
     prompt: 'Tell us whether you need help with the launcher or hack client, and describe the issue.' },
   { id: 'bug', slug: 'bug', emoji: '🐛', title: 'Bug Report', buttonLabel: 'Report a Bug',
     description: 'Report a bug or something that is not working correctly.',
+    questionLabel: 'What bug did you encounter?',
+    placeholder: 'What happened, what did you expect, and how can we reproduce it?',
     prompt: 'Describe what happened, what you expected, and how staff can reproduce the bug.' },
   { id: 'media', slug: 'media', emoji: '🎬', title: 'Media', buttonLabel: 'Media Support',
     description: 'Media rank, partnerships, and content questions.',
+    questionLabel: 'What is your media request?',
+    placeholder: 'Tell us about your channel, partnership, or content question.',
     prompt: 'Tell us about your media question, partnership, or content request.' },
 ];
 
