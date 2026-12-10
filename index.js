@@ -837,11 +837,33 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     return;
   }
 
-  if (!interaction.isButton() || !interaction.inGuild()) return;
+  if (interaction.isButton() && interaction.inGuild()) {
+    const openMatch = /^ticket:open:(general|bug|media):(\\d+|none)$/.exec(interaction.customId);
+    if (openMatch) {
+      const [, typeId, staffRoleId] = openMatch;
+      const ticketType = TICKET_TYPES.find(type => type.id === typeId);
+      const problemInput = new TextInputBuilder()
+        .setCustomId('problem')
+        .setLabel(ticketType.questionLabel)
+        .setPlaceholder(ticketType.placeholder)
+        .setStyle(TextInputStyle.Paragraph)
+        .setMinLength(10)
+        .setMaxLength(1000)
+        .setRequired(true);
+      const form = new ModalBuilder()
+        .setCustomId(`ticket:create:${typeId}:${staffRoleId}`)
+        .setTitle(ticketType.title)
+        .addComponents(new ActionRowBuilder().addComponents(problemInput));
+      await interaction.showModal(form);
+      return;
+    }
+  }
 
-  const openMatch = /^ticket:open:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
-  if (openMatch) {
-    const [, typeId, staffRoleId] = openMatch;
+  if (interaction.isModalSubmit() && interaction.inGuild()) {
+    const createMatch = /^ticket:create:(general|bug|media):(\\d+|none)$/.exec(interaction.customId);
+    if (createMatch) {
+      const [, typeId, staffRoleId] = createMatch;
+      const answer = interaction.fields.getTextInputValue('problem').trim();
     const ticketType = TICKET_TYPES.find(type => type.id === typeId);
     const lockKey = `${interaction.guildId}:${interaction.user.id}`;
     if (creatingTickets.has(lockKey)) {
@@ -919,7 +941,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setStyle(ButtonStyle.Danger);
       const welcome = createFlowEmbed(
         `${ticketType.emoji} ${ticketType.title}`,
-        `${ticketType.prompt}\n\nA member of our team will be with you shortly.`,
+        `**${ticketType.questionLabel}**\n${answer}`,
       )
         .addFields(
           { name: 'Ticket', value: '`' + ticket.name + '`', inline: true },
@@ -956,7 +978,10 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       creatingTickets.delete(lockKey);
     }
     return;
+    }
   }
+
+  if (!interaction.isButton() || !interaction.inGuild()) return;
 
   const claimMatch = /^ticket:claim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
   if (claimMatch) {
