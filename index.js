@@ -332,7 +332,11 @@ client.once(Events.ClientReady, async readyClient => {
     ? Routes.applicationGuildCommands(clientId, targetGuildId)
     : Routes.applicationCommands(clientId);
   try {
-    await new REST({ version: '10' }).setToken(token).put(route, {
+    const rest = new REST({ version: '10' }).setToken(token);
+    if (targetGuildId) {
+      await rest.put(Routes.applicationCommands(clientId), { body: [] });
+    }
+    await rest.put(route, {
       body: commands.map(command => command.toJSON()),
     });
     console.log(targetGuildId
