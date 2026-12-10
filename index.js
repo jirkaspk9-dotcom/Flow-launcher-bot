@@ -139,11 +139,12 @@ function writeHoneypotData(data) {
 }
 
 function buildHoneypotPanel(count) {
-  const panel = new EmbedBuilder()
-    .setColor(BRAND_BLUE)
-    .setTitle('Honeypot')
-    .setDescription('> Do not send a message in this channel under any circumstances, or you will be banned from Flow Launcher and might not be able to join back later.')
-    .setFooter({ text: 'This channel is monitored.' });
+  const panel = createFlowEmbed(
+    '🛡️ Honeypot protection',
+    'This channel is a security trap. Do not send messages here; members who do will be banned from Flow Launcher.',
+  )
+    .addFields({ name: 'Enforcement', value: 'Messages are removed and the sender is banned.', inline: true })
+    .setFooter({ text: 'Security channel  •  Monitored automatically' });
   const countButton = new ButtonBuilder()
     .setCustomId('honeypot:count')
     .setLabel(`${count} banned`)
@@ -289,16 +290,24 @@ client.once(Events.ClientReady, async readyClient => {
     const recentMessages = await ownerDm.messages.fetch({ limit: 50 });
     const inviteAlreadySent = recentMessages.some(message =>
       message.author.id === readyClient.user.id &&
-      message.content.includes('Flow Launcher Bot invite link')
+      (message.content.includes('Flow Launcher Bot invite link') ||
+        message.embeds.some(embed => embed.title === 'Add Flow Launcher Bot'))
     );
 
     if (!inviteAlreadySent) {
+      const inviteCard = createFlowEmbed(
+        'Add Flow Launcher Bot',
+        'Invite Flow Launcher Bot to a server you manage. Discord will let you choose the server and review the requested permissions.',
+      ).addFields(
+        { name: 'Setup', value: 'Choose a server where you have permission to manage it.', inline: false },
+      );
       await ownerDm.send({
-        content: 'Flow Launcher Bot invite link',
+        embeds: [inviteCard],
         components: [
           new ActionRowBuilder().addComponents(
             new ButtonBuilder()
-              .setLabel('Add Bot')
+              .setLabel('Add Bot to a server')
+              .setEmoji('➕')
               .setStyle(ButtonStyle.Link)
               .setURL(buildBotInviteUrl()),
           ),
@@ -380,7 +389,7 @@ client.on(Events.GuildMemberAdd, async member => {
   const welcome = new EmbedBuilder()
     .setColor(BRAND_BLUE)
     .setTitle('👋 Welcome to Flow Launcher')
-    .setDescription(`Welcome ${member} to Flow Launcher! Check out <#1563677772545663076> for updates!\n\n🛒 Shop: soon`)
+    .setDescription(`Welcome ${member}! We’re glad you’re here.\n\n📢 Updates: <#1563677772545663076>\n🛒 Shop: coming soon`)
     .setThumbnail(member.user.displayAvatarURL())
     .addFields({ name: 'Invited by', value: invitedBy, inline: true });
 
@@ -692,7 +701,9 @@ client.on(Events.InteractionCreate, async interaction => {
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'rizz-ai') {
     const line = RIZZ_LINES[Math.floor(Math.random() * RIZZ_LINES.length)];
-    await interaction.reply({ content: `💘 ${line}` });
+    const card = createFlowEmbed('💘 A little rizz', '_' + line + '_')
+      .setFooter({ text: 'Keep it kind  •  Flow Launcher Community' });
+    await interaction.reply({ embeds: [card] });
     return;
   }
 
@@ -1121,7 +1132,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
       const disabledDelete = new ButtonBuilder()
         .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
-        .setLabel('Delete channel')
+        .setLabel('Delete ticket')
         .setEmoji('🗑️')
         .setStyle(ButtonStyle.Danger)
         .setDisabled(true);
@@ -1168,7 +1179,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
       const deleteButton = new ButtonBuilder()
         .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
-        .setLabel('Delete channel')
+        .setLabel('Delete ticket')
         .setEmoji('🗑️')
         .setStyle(ButtonStyle.Danger);
       const reopenButton = new ButtonBuilder()
