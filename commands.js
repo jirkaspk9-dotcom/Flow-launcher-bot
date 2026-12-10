@@ -2,6 +2,16 @@ const { PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
 
 module.exports = [
   new SlashCommandBuilder()
+    .setName('backup')
+    .setDescription('Save a backup of this server structure.')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+
+  new SlashCommandBuilder()
+    .setName('build')
+    .setDescription('Restore missing roles and channels from the latest backup.')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+
+  new SlashCommandBuilder()
     .setName('rizz-ai')
     .setDescription('Get a random, friendly pickup line.'),
 
