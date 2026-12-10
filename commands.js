@@ -4,12 +4,10 @@ module.exports = [
   new SlashCommandBuilder()
     .setName('backup')
     .setDescription('Save a backup of this server structure.')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   new SlashCommandBuilder()
     .setName('build')
     .setDescription('Restore missing roles and channels from the latest backup.')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   new SlashCommandBuilder()
     .setName('rizz-ai')
@@ -26,10 +24,8 @@ module.exports = [
   new SlashCommandBuilder()
     .setName('honeypot')
     .setDescription('Post the honeypot warning panel.')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   new SlashCommandBuilder()
     .setName('rules')
     .setDescription('Post the server rules panel.')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 ];
