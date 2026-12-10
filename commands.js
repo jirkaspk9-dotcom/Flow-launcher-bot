@@ -2,6 +2,10 @@ const { SlashCommandBuilder } = require('discord.js');
 
 module.exports = [
   new SlashCommandBuilder()
+    .setName('add')
+    .setDescription('Get a link to add Flow Launcher Bot to a server.'),
+
+  new SlashCommandBuilder()
     .setName('backup')
     .setDescription('Save a backup of this server structure.'),
 
