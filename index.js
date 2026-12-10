@@ -731,11 +731,21 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const result = await buildServerFromBackup(interaction.guild);
+      const channelErrors = result.errors.filter(error => error.startsWith('Could not restore channel'));
+      const roleErrors = result.errors.filter(error => error.startsWith('Could not restore role'));
+      const backupTime = result.backupCreatedAt
+        ? '<t:' + Math.floor(new Date(result.backupCreatedAt).getTime() / 1000) + ':F>'
+        : 'unknown';
       const summary = [
-        `Restore finished: ${result.rolesRestored} roles and ${result.channelsRestored} channels are present.`,
-        ...result.errors.slice(0, 5),
-      ].join('\n');
-      await interaction.editReply(summary.slice(0, 1900));
+        'Using backup from ' + backupTime + ' (' + result.channelsInBackup + ' saved channels).',
+        'Restored or matched ' + result.channelsRestored + ' of ' + result.channelsInBackup + ' saved channels.',
+        'Restored or matched ' + result.rolesRestored + ' saved roles.',
+        ...channelErrors.slice(0, 5),
+        ...roleErrors.slice(0, 3),
+      ];
+      const errorCount = channelErrors.length + roleErrors.length;
+      if (errorCount > 8) summary.push('And ' + (errorCount - 8) + ' more restore error(s).');
+      await interaction.editReply(summary.join('\n').slice(0, 1900));
     } catch (error) {
       console.error(`Server ${interaction.commandName} failed:`, error);
       await interaction.editReply(
