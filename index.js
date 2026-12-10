@@ -83,6 +83,43 @@ function interactionHasRole(interaction, roleId) {
   return Array.isArray(roles) && roles.includes(roleId);
 }
 
+async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketType) {
+  if (requestedTicketRatings.has(ticketChannel.id)) return;
+
+  const recentMessages = await ticketChannel.messages.fetch({ limit: 50 });
+  const openingMessage = recentMessages.find(message =>
+    message.author.id === client.user.id &&
+    message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
+  );
+  const request = openingMessage?.embeds[0]?.description || 'No request details were saved.';
+  const ticketName = ticketChannel.name.replace(/^closed-/, '');
+  const ratingCard = createFlowEmbed(
+    'How was your support experience?',
+    'Please rate the help you received by choosing a score from 1 to 5.',
+  ).addFields(
+    { name: 'Category', value: ticketType.title, inline: true },
+    { name: 'Ticket', value: '`' + ticketName + '`', inline: true },
+    { name: 'Your request', value: request.slice(0, 1024), inline: false },
+    { name: 'Opened by', value: '<@' + ownerId + '>', inline: true },
+    { name: 'Closed by', value: closer.toString(), inline: true },
+  ).setFooter({ text: 'Flow Launcher Support  •  One rating per ticket' });
+
+  const buttons = [1, 2, 3, 4, 5].map(rating =>
+    new ButtonBuilder()
+      .setCustomId('ticket:rate:' + ticketChannel.id + ':' + ownerId + ':' + rating)
+      .setLabel(String(rating))
+      .setEmoji('⭐')
+      .setStyle(rating === 5 ? ButtonStyle.Success : ButtonStyle.Secondary)
+  );
+
+  const owner = await client.users.fetch(ownerId);
+  await owner.send({
+    embeds: [ratingCard],
+    components: [new ActionRowBuilder().addComponents(buttons)],
+  });
+  requestedTicketRatings.add(ticketChannel.id);
+}
+
 function createFlowEmbed(title, description) {
   const embed = new EmbedBuilder()
     .setColor(BRAND_BLUE)
@@ -1146,6 +1183,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     }
 
     const claimerId = ticketTopic[2];
+    const ticketType = TICKET_TYPES.find(type => type.id === typeId);
     claimingTickets.add(interaction.channelId);
     let closedPanelMessage = null;
     try {
@@ -1221,6 +1259,11 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       await closedPanelMessage.edit({
         components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
       });
+      try {
+        await sendTicketRatingRequest(ticketChannel, ownerId, interaction.user, ticketType);
+      } catch (error) {
+        console.error('Could not send ticket rating DM:', error);
+      }
       await interaction.message.edit({
         content: '🔒 **Ticket closed**  •  Use the panel below to reopen or delete this ticket.',
         components: [],
