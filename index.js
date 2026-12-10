@@ -1018,6 +1018,56 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     }
   }
 
+  if (interaction.isButton()) {
+    const ratingMatch = /^ticket:rate:(\\d+):(\\d+):([1-5])$/.exec(interaction.customId);
+    if (ratingMatch) {
+      const [, ticketChannelId, ownerId, rating] = ratingMatch;
+      if (interaction.user.id !== ownerId) {
+        await interaction.reply({ content: 'This rating form belongs to another member.' });
+        return;
+      }
+      if (submittedTicketRatings.has(ticketChannelId)) {
+        await interaction.reply({ content: 'A rating has already been submitted for this ticket.' });
+        return;
+      }
+
+      submittedTicketRatings.add(ticketChannelId);
+      await interaction.deferUpdate();
+      try {
+        const source = interaction.message.embeds[0];
+        const fields = source?.fields || [];
+        const fieldValue = name => fields.find(field => field.name === name)?.value || 'Not available';
+        const ticketName = fieldValue('Ticket').replace(/`/g, '');
+        const request = fieldValue('Your request');
+        const logChannel = await client.channels.fetch(TICKET_RATINGS_CHANNEL_ID);
+        if (!logChannel?.isTextBased() || !logChannel.send) {
+          throw new Error('Configured ticket rating channel is unavailable or not text based.');
+        }
+
+        const ratingLog = createFlowEmbed('⭐ New support rating', request)
+          .addFields(
+            { name: 'Rating', value: rating + '/5  ' + '⭐'.repeat(Number(rating)), inline: true },
+            { name: 'Category', value: fieldValue('Category'), inline: true },
+            { name: 'Ticket', value: ticketName + '  •  ' + ticketChannelId, inline: false },
+            { name: 'Opened by', value: fieldValue('Opened by'), inline: true },
+            { name: 'Closed by', value: fieldValue('Closed by'), inline: true },
+          )
+          .setFooter({ text: 'Flow Launcher Support  •  Feedback received' });
+        await logChannel.send({ embeds: [ratingLog] });
+
+        const thankYou = createFlowEmbed(
+          'Thank you for your feedback!',
+          'Your rating has been recorded and shared with the Flow Launcher support team.',
+        ).setFooter({ text: 'We appreciate you helping us improve.' });
+        await interaction.message.edit({ embeds: [thankYou], components: [] });
+      } catch (error) {
+        submittedTicketRatings.delete(ticketChannelId);
+        console.error('Could not record ticket rating:', error);
+      }
+      return;
+    }
+  }
+
   if (!interaction.isButton() || !interaction.inGuild()) return;
 
   const claimMatch = /^ticket:claim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
