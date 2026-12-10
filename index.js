@@ -386,10 +386,10 @@ client.on(Events.GuildMemberAdd, async member => {
   const welcomeChannel = await member.guild.channels.fetch('1563677773514539108').catch(() => null);
   if (!welcomeChannel?.isTextBased()) return;
 
-  const welcome = new EmbedBuilder()
-    .setColor(BRAND_BLUE)
-    .setTitle('👋 Welcome to Flow Launcher')
-    .setDescription(`Welcome ${member}! We’re glad you’re here.\n\n📢 Updates: <#1563677772545663076>\n🛒 Shop: coming soon`)
+  const welcome = createFlowEmbed(
+    '👋 Welcome to Flow Launcher',
+    `Welcome ${member}! We’re glad you’re here.\n\n📢 Updates: <#1563677772545663076>\n🛒 Shop: coming soon`,
+  )
     .setThumbnail(member.user.displayAvatarURL())
     .addFields({ name: 'Invited by', value: invitedBy, inline: true });
 
@@ -557,10 +557,10 @@ client.on(Events.InteractionCreate, async interaction => {
   }
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'help') {
-    const help = new EmbedBuilder()
-      .setColor(BRAND_BLUE)
-      .setTitle('Flow Launcher Bot')
-      .setDescription('Support and moderation tools for the Flow Launcher community.')
+    const help = createFlowEmbed(
+      '🤖 Flow Launcher  /  Command Guide',
+      'Support, moderation, and community tools in one place.',
+    )
       .addFields(
         { name: 'Support', value: '`/ticket-panel` Post the support panel\n`/rules` Post the server rules\n`/honeypot` Post the honeypot warning', inline: false },
         { name: 'Utilities', value: '`/ping` Check bot latency\n`/server-info` View server details\n`/user-info` View member details\n`/rizz-ai` Get a friendly pickup line', inline: false },
@@ -577,9 +577,7 @@ client.on(Events.InteractionCreate, async interaction => {
     await interaction.deferReply({ ephemeral: true });
     const roundTrip = Date.now() - startedAt;
     const websocketPing = Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) + ' ms' : 'Connecting';
-    const ping = new EmbedBuilder()
-      .setColor(BRAND_BLUE)
-      .setTitle('Connection status')
+    const ping = createFlowEmbed('📡 Connection status')
       .addFields(
         { name: 'WebSocket', value: websocketPing, inline: true },
         { name: 'Interaction', value: roundTrip + ' ms', inline: true },
@@ -595,9 +593,7 @@ client.on(Events.InteractionCreate, async interaction => {
       return;
     }
     const server = interaction.guild;
-    const info = new EmbedBuilder()
-      .setColor(BRAND_BLUE)
-      .setTitle(server.name);
+    const info = createFlowEmbed('🏠 ' + server.name);
     const serverIcon = server.iconURL({ size: 256 });
     if (serverIcon) info.setThumbnail(serverIcon);
     info.addFields(
@@ -623,9 +619,7 @@ client.on(Events.InteractionCreate, async interaction => {
     const roles = member
       ? member.roles.cache.filter(role => role.id !== interaction.guildId).map(role => role.toString()).slice(0, 10).join(' ') || 'No roles'
       : 'Member data is not cached.';
-    const info = new EmbedBuilder()
-      .setColor(BRAND_BLUE)
-      .setTitle('Member information')
+    const info = createFlowEmbed('👤 Member profile')
       .setThumbnail(user.displayAvatarURL({ size: 256 }))
       .addFields(
         { name: 'User', value: user.tag || user.username, inline: true },
@@ -1261,7 +1255,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       .setLabel('Cancel')
       .setStyle(ButtonStyle.Secondary);
     await interaction.reply({
-      content: 'Are you sure you want to permanently delete this ticket channel?',
+      content: '⚠️ Permanently delete this ticket? This action cannot be undone.',
       components: [new ActionRowBuilder().addComponents(confirmButton, cancelButton)],
       ephemeral: true,
     });
