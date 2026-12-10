@@ -83,14 +83,19 @@ function interactionHasRole(interaction, roleId) {
   return Array.isArray(roles) && roles.includes(roleId);
 }
 
-async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketType) {
+async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketType, openingMessageId) {
   if (requestedTicketRatings.has(ticketChannel.id)) return;
 
-  const recentMessages = await ticketChannel.messages.fetch({ limit: 50 });
-  const openingMessage = recentMessages.find(message =>
-    message.author.id === client.user.id &&
-    message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
-  );
+  let openingMessage = openingMessageId
+    ? await ticketChannel.messages.fetch(openingMessageId).catch(() => null)
+    : null;
+  if (!openingMessage) {
+    const recentMessages = await ticketChannel.messages.fetch({ limit: 50 });
+    openingMessage = recentMessages.find(message =>
+      message.author.id === client.user.id &&
+      message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
+    );
+  }
   const request = openingMessage?.embeds[0]?.description || 'No request details were saved.';
   const ticketName = ticketChannel.name.replace(/^closed-/, '');
   const ratingCard = createFlowEmbed(
@@ -913,7 +918,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     try {
       const existing = interaction.guild.channels.cache.find(channel =>
         channel.type === ChannelType.GuildText &&
-        (channel.topic === `ticket-owner:${interaction.user.id}` || channel.topic?.startsWith(`ticket-owner:${interaction.user.id}:claimed:`)),
+        (channel.topic === `ticket-owner:${interaction.user.id}` || channel.topic?.startsWith(`ticket-owner:${interaction.user.id}:`)),
       );
       if (existing) {
         await interaction.editReply(`You already have an open ticket: ${existing}`);
@@ -986,7 +991,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         )
         .setFooter({ text: 'Keep all details in this private channel.' });
 
-      await ticket.send({
+      const openingMessage = await ticket.send({
         content: `${interaction.user}${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
         embeds: [welcome],
         components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
@@ -995,6 +1000,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           roles: staffRoleId === 'none' ? [] : [staffRoleId],
         },
       });
+      await ticket.setTopic(`ticket-owner:${interaction.user.id}:opening:${openingMessage.id}`);
       const readyEmbed = createFlowEmbed('Your ticket is ready', `${ticketType.title} has been opened. Use the button below to jump to your private ticket.`);
       await interaction.editReply({
         embeds: [readyEmbed],
@@ -1095,7 +1101,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       return;
     }
 
-    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?$/.exec(interaction.channel?.topic || '');
+    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
     if (!ticketTopic || ticketTopic[1] !== ownerId) {
       await interaction.reply({ content: 'This ticket is already closed or is no longer valid.', ephemeral: true });
       return;
@@ -1128,7 +1134,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         AttachFiles: true,
         EmbedLinks: true,
       });
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}:claimed:${interaction.user.id}`);
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}:claimed:${interaction.user.id}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`);
 
       const claimedButton = new ButtonBuilder()
         .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
@@ -1163,7 +1169,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   const unclaimMatch = /^ticket:unclaim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
   if (unclaimMatch) {
     const [, typeId, ownerId, staffRoleId] = unclaimMatch;
-    const ticketTopic = /^ticket-owner:(\d+):claimed:(\d+)$/.exec(interaction.channel?.topic || '');
+    const ticketTopic = /^ticket-owner:(\d+):claimed:(\d+)(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
     if (!ticketTopic || ticketTopic[1] !== ownerId) {
       await interaction.reply({ content: 'This ticket is not currently claimed.', ephemeral: true });
       return;
@@ -1195,7 +1201,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       if (claimerId !== ownerId) {
         await interaction.channel.permissionOverwrites.delete(claimerId);
       }
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`);
 
       const claimButton = new ButtonBuilder()
         .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
@@ -1236,7 +1242,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       ticketChannel = await interaction.guild.channels.fetch(interaction.channelId).catch(() => null);
     }
 
-    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?$/.exec(ticketChannel?.topic || '');
+    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(ticketChannel?.topic || '');
     if (!ticketTopic || ticketTopic[1] !== ownerId) {
       const message = 'This ticket is already closed or is no longer valid.';
       if (alreadyAcknowledged) {
@@ -1309,7 +1315,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
       const ticketName = ticketChannel.name.replace(/^closed-/, '');
       await ticketChannel.setName('closed-' + ticketName.slice(0, 93));
-      await ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : ''));
+      await ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : '') + (ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''));
 
       const deleteButton = new ButtonBuilder()
         .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
@@ -1325,7 +1331,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
       });
       try {
-        await sendTicketRatingRequest(ticketChannel, ownerId, interaction.user, ticketType);
+        await sendTicketRatingRequest(ticketChannel, ownerId, interaction.user, ticketType, ticketTopic[3]);
       } catch (error) {
         console.error('Could not send ticket rating DM:', error);
       }
@@ -1410,7 +1416,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   const reopenMatch = /^ticket:reopen:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
   if (reopenMatch) {
     const [, typeId, ownerId, staffRoleId] = reopenMatch;
-    const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?$/.exec(interaction.channel?.topic || '');
+    const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
     if (!closedTopic || closedTopic[1] !== ownerId) {
       await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
       return;
@@ -1446,7 +1452,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         ? legacyNumberedName[2] + '-' + legacyNumberedName[1]
         : suffix;
       await interaction.channel.setName(reopenedName.slice(0, 100));
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}${closedTopic[3] ? ':opening:' + closedTopic[3] : ''}`);
 
       const ticketMessages = await interaction.channel.messages.fetch({ limit: 100 });
       const openingMessage = ticketMessages.find(message =>
