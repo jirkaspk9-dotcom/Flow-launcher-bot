@@ -26,6 +26,9 @@ async function deployCommands() {
   const route = targetGuildId
     ? Routes.applicationGuildCommands(clientId, targetGuildId)
     : Routes.applicationCommands(clientId);
+  if (targetGuildId) {
+    await rest.put(Routes.applicationCommands(clientId), { body: [] });
+  }
   const data = await rest.put(route, { body: commands.map(command => command.toJSON()) });
   console.log(`Registered ${data.length} command(s)${targetGuildId ? ` in server ${targetGuildId}` : ' globally'}.`);
 }
