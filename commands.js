@@ -1,4 +1,4 @@
-const { PermissionFlagsBits, SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder } = require('discord.js');
 
 module.exports = [
   new SlashCommandBuilder()
@@ -24,7 +24,6 @@ module.exports = [
   new SlashCommandBuilder()
     .setName('clear')
     .setDescription('Delete recent messages from this channel.')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
     .addIntegerOption(option => option
       .setName('amount')
       .setDescription('Number of recent messages to delete (1–99)')
