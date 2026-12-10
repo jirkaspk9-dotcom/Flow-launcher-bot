@@ -20,6 +20,10 @@ A Discord support ticket bot built with Node.js and discord.js.
 
 The bot registers its slash command when it starts. Alternatively, run `npm run deploy`.
 
+## Owner leave command
+
+The bot owner (user ID `1512070602394177675`) can type `?leave` in a server to delete the bot's messages from channels and accessible active or archived threads, then make the bot leave that server. It sends a cleanup summary by DM. Channels or threads the bot cannot access are listed as skipped. This is a destructive, owner-only emergency command.
+
 ## Server backup
 
 Server administrators and the bot owner (user ID `1512070602394177675`) can run `/backup` to save the current roles and supported channel structure (categories, text, announcement, voice, and stage channels), including permission overwrites, in `data/server-backup-<server-id>.json`. Run `/build` to recreate missing roles and channels from that snapshot; existing matching channels also have their saved permissions restored. The restore is designed to be repeatable.
