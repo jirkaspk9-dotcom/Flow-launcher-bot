@@ -1032,9 +1032,11 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       }
 
       submittedTicketRatings.add(ticketChannelId);
-      await interaction.deferUpdate();
+      let ratingSaved = false;
+      let source;
       try {
-        const source = interaction.message.embeds[0];
+        await interaction.deferUpdate();
+        source = interaction.message.embeds[0];
         const fields = source?.fields || [];
         const fieldValue = name => fields.find(field => field.name === name)?.value || 'Not available';
         const ticketName = fieldValue('Ticket').replace(/`/g, '');
@@ -1054,14 +1056,27 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           )
           .setFooter({ text: 'Flow Launcher Support  •  Feedback received' });
         await logChannel.send({ embeds: [ratingLog] });
+        ratingSaved = true;
 
         const thankYou = createFlowEmbed(
           'Thank you for your feedback!',
           'Your rating has been recorded and shared with the Flow Launcher support team.',
         ).setFooter({ text: 'We appreciate you helping us improve.' });
-        await interaction.message.edit({ embeds: [thankYou], components: [] });
+        await interaction.message.edit({ embeds: [thankYou], components: [] }).catch(error => {
+          console.error('Rating was saved, but the DM could not be updated:', error);
+        });
       } catch (error) {
-        submittedTicketRatings.delete(ticketChannelId);
+        if (!ratingSaved) {
+          submittedTicketRatings.delete(ticketChannelId);
+          if (source) {
+            const retryCard = new EmbedBuilder(source.toJSON())
+              .setDescription('We could not save your rating. Please choose a score again in a moment.');
+            await interaction.message.edit({
+              embeds: [retryCard],
+              components: interaction.message.components,
+            }).catch(() => {});
+          }
+        }
         console.error('Could not record ticket rating:', error);
       }
       return;
