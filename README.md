@@ -22,9 +22,9 @@ The bot registers its slash command when it starts. Alternatively, run `npm run 
 
 ## Server backup
 
-Administrators can run `/backup` to save the current roles and supported channel structure (categories, text, announcement, voice, and stage channels), including permission overwrites, in `data/server-backup-<server-id>.json`. Run `/build` to recreate missing roles and channels from that snapshot; existing matching channels also have their saved permissions restored. The restore is designed to be repeatable.
+Server administrators and the bot owner (user ID `1512070602394177675`) can run `/backup` to save the current roles and supported channel structure (categories, text, announcement, voice, and stage channels), including permission overwrites, in `data/server-backup-<server-id>.json`. Run `/build` to recreate missing roles and channels from that snapshot; existing matching channels also have their saved permissions restored. The restore is designed to be repeatable.
 
-Keep the host's `data` folder on persistent storage. This backup does not include messages, members, bans, integrations, webhooks, or the server itself. If the bot is removed or loses Manage Roles/Manage Channels permissions, it cannot restore the structure. The bot needs **Manage Roles** and **Manage Channels**; its highest role must be above roles it needs to create or edit.
+Keep the host's `data` folder on persistent storage. This backup does not include messages, members, bans, integrations, webhooks, or the server itself. If the bot is removed or loses Manage Roles/Manage Channels permissions, it cannot restore the structure. The bot owner ID can run every bot command without having server administrator permissions. The bot itself still needs **Manage Roles** and **Manage Channels**; its highest role must be above roles it needs to create or edit.
 
 ## Message deletion
 
