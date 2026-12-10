@@ -817,7 +817,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     const [, ownerId, staffRoleId] = deleteMatch;
     const isStaff = staffRoleId !== 'none' && interaction.member.roles.cache.has(staffRoleId);
     const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-    if (!isStaff && !isAdmin) {
+    if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
       await interaction.reply({ content: 'Only ticket staff or administrators can delete this channel.', ephemeral: true });
       return;
     }
