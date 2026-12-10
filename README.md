@@ -1,51 +1,80 @@
 # Flow Launcher Bot
 
-A Discord support ticket bot built with Node.js and discord.js.
+A polished Discord bot for Flow Launcher community support, moderation, and server utilities. Built with Node.js 20+ and discord.js 14.
+
+## Features
+
+- Private support tickets for General Support, Bug Reports, and Media
+- Staff claim and unclaim controls, close and reopen actions, and confirmed channel deletion
+- Link moderation with a role allowlist
+- Welcome messages with invite attribution
+- Server rules and honeypot panels
+- Server layout backup and restore
+- Owner-only invite link and emergency leave tools
+- Useful member, server, and connection status commands
 
 ## Requirements
 
 - Node.js 20 or newer
 - A Discord application and bot
 - The bot invited with the `bot` and `applications.commands` scopes
-- Bot permissions: Manage Channels, Manage Messages, View Channels, Send Messages, Embed Links, and Read Message History
+- Bot permissions: Manage Channels, Manage Roles, View Audit Log, Ban Members, Manage Messages, View Channels, Send Messages, Embed Links, and Read Message History
+- Message Content Intent enabled in **Developer Portal → Bot → Privileged Gateway Intents**
 
 ## Setup
 
 1. Run `npm install`.
 2. Copy `.env.example` to `.env`.
-3. Set `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`.
-4. Optionally set `DISCORD_GUILD_ID` to register commands in a specific server; otherwise the bot uses the server containing its configured welcome channel for instant updates.
-5. In the Discord Developer Portal, enable **Message Content Intent** under **Bot → Privileged Gateway Intents**.
-6. Run `npm start`.
+3. Set `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`. Optionally set `DISCORD_GUILD_ID` for command registration in a specific server.
+4. Run `npm start`; or run `npm run deploy` to register slash commands separately.
 
-The bot registers its slash command when it starts. Alternatively, run `npm run deploy`.
+Keep `.env` private and never commit your bot token. The bot uses persistent files in `data/` for ticket numbering, honeypot state, and server backups. Configure persistent storage on your hosting provider so these survive redeployments.
 
-## Owner leave command
+## Commands
 
-The bot owner (user ID `1512070602394177675`) can type `?leave` in a server to delete the bot's messages from channels and accessible active or archived threads, then make the bot leave that server. It sends a cleanup summary by DM. Channels or threads the bot cannot access are listed as skipped. This is a destructive, owner-only emergency command.
+| Command | Purpose |
+| --- | --- |
+| `/help` | Show the command guide |
+| `/ping` | Check WebSocket and interaction latency |
+| `/server-info` | Show server details |
+| `/user-info [user]` | Show account, join, and role information |
+| `/clear amount` | Delete 1–99 recent messages; requires Manage Messages |
+| `/ticket-panel [staff_role]` | Post the ticket panel |
+| `/rules` | Post the rules panel |
+| `/honeypot` | Post the honeypot panel |
+| `/rizz-ai` | Get a friendly pickup line |
+| `/backup` | Save the server layout |
+| `/build` | Restore the saved server layout |
+| `/add` | Get the server invite button (bot owner only) |
+| `?delete <number>` | Prefix alternative for deleting up to 99 recent messages |
+| `?leave` | Owner-only emergency cleanup and leave action |
+
+Owner ID `1512070602394177675` can use owner tools without Administrator permission. The bot also sends this owner an **Add Bot** invite button by DM on startup if it cannot find a recent copy of that invite message. If DMs are closed, the bot logs the delivery failure.
+
+## Tickets
+
+Run `/ticket-panel` where members should open tickets. Optionally select the staff role. Tickets are created in category `1563684117890076722` and named by type and sequence, for example `general-0001`.
+
+Members can close their ticket. Staff can claim it; while claimed, the selected staff role is read-only and the claimer can reply. The claimer or an administrator can unclaim. Closing posts a separate panel to reopen or delete the ticket; deletion requires confirmation.
+
+The bot needs Manage Channels permission and access to the configured ticket category.
+
+## Moderation and server panels
+
+- Links are removed and the author receives a temporary warning, except for members with the configured allowed-link role `1574689652278038548`.
+- `/clear` and `?delete` remove up to 99 recent messages. Discord skips messages older than 14 days.
+- `/rules` posts the rules panel in channel `1563677775045468302`.
+- `/honeypot` posts the warning panel in channel `1573806151403835605`. Sending a message there results in a ban; the count is stored in `data/honeypot-count.json`.
+- New members are welcomed in channel `1563677773514539108`, with updates linked to `1563677772545663076`.
+
+Configure the bot's role above roles it needs to manage. For moderation actions, Discord also requires the bot's role to be higher than the affected member's roles.
 
 ## Server backup
 
-Server administrators and the bot owner (user ID `1512070602394177675`) can run `/backup` to save the current roles and supported channel structure (categories, text, announcement, voice, and stage channels), including permission overwrites, in `data/server-backup-<server-id>.json`. Run `/build` to recreate missing roles and channels from that snapshot; existing matching channels also have their saved permissions restored. The restore is designed to be repeatable.
+Administrators and the bot owner can run `/backup` to save supported roles and channel structure to `data/server-backup-<server-id>.json`. Run `/build` to restore missing roles and channels and reapply saved channel permissions.
 
-Keep the host's `data` folder on persistent storage. This backup does not include messages, members, bans, integrations, webhooks, or the server itself. If the bot is removed or loses Manage Roles/Manage Channels permissions, it cannot restore the structure. The bot owner ID can run every bot command without having server administrator permissions. The bot itself still needs **Manage Roles** and **Manage Channels**; its highest role must be above roles it needs to create or edit.
+Backups include supported server structure and permission overwrites. They do not include messages, members, bans, integrations, webhooks, or the server itself. Keep persistent `data/` storage and verify a backup exists before attempting a restore.
 
-## Message deletion
+## Owner emergency leave
 
-Moderators with **Manage Messages** can run `?delete <number>` to delete up to 99 recent messages in the current channel. The command message is deleted too; its confirmation disappears after five seconds.
-
-## Honeypot
-
-An administrator can run `/honeypot` to post the warning panel in channel `1573806151403835605`. Members who send a message there are banned, and the panel counter increments after a successful ban. The count and panel message ID are saved in `data/honeypot-count.json`; keep the `data` folder on persistent storage to preserve them across restarts. The bot needs **Ban Members** permission.
-
-## Rules panel
-
-A server administrator can run `/rules` to post the blue server rules panel in channel `1563677775045468302`. The command is registered when the bot starts.
-
-## Ticket setup
-
-A server administrator runs `/ticket-panel` in the channel where the panel should appear and optionally selects the staff role. New tickets are created under category `1563684117890076722`.
-
-The blue panel has three choices: **General Support** for help with the launcher or hack client, **Bug Report**, and **Media**. Each creates a private channel named with a sequence number and category, such as `general-001`. The counter is stored in `data/ticket-counters.json`; keep the `data` folder on persistent storage so numbering continues after restarts. Staff can claim a ticket; after claiming, the staff role becomes read-only while the claimer and server administrators can write. The claimer or an administrator can use **Unclaim** to release it and restore staff write access. Anyone who can access the ticket can close it. Closing posts a separate **CLOSED TICKET** panel with **Delete channel** and **Reopen ticket**; deleting then asks for confirmation. Staff or administrators can delete channels.
-
-The bot needs permission to manage channels and create channels in category `1563684117890076722`.
+The bot owner can type `?leave` in a server. It attempts to remove the bot's messages from accessible channels and threads, sends a cleanup summary by DM, and then leaves the server. It is an irreversible server action.
