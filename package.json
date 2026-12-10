@@ -2,7 +2,7 @@
   "name": "flow-launcher-bot",
   "version": "1.0.0",
   "private": true,
-  "description": "Discord support ticket bot",
+  "description": "Flow Launcher Discord community bot with support tickets, moderation, and server utilities.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
