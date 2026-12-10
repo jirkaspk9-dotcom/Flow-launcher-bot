@@ -838,7 +838,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   }
 
   if (interaction.isButton() && interaction.inGuild()) {
-    const openMatch = /^ticket:open:(general|bug|media):(\\d+|none)$/.exec(interaction.customId);
+    const openMatch = /^ticket:open:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
     if (openMatch) {
       const [, typeId, staffRoleId] = openMatch;
       const ticketType = TICKET_TYPES.find(type => type.id === typeId);
@@ -860,7 +860,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   }
 
   if (interaction.isModalSubmit() && interaction.inGuild()) {
-    const createMatch = /^ticket:create:(general|bug|media):(\\d+|none)$/.exec(interaction.customId);
+    const createMatch = /^ticket:create:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
     if (createMatch) {
       const [, typeId, staffRoleId] = createMatch;
       const answer = interaction.fields.getTextInputValue('problem').trim();
