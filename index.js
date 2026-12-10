@@ -367,7 +367,8 @@ client.on(Events.GuildMemberAdd, async member => {
     .setColor(0x3498db)
     .setTitle('👋 Welcome to Flow Launcher')
     .setDescription(`Welcome ${member} to Flow Launcher! Check out <#1563677772545663076> for updates!\n\n🛒 Shop: soon`)
-    .setThumbnail(member.user.displayAvatarURL());
+    .setThumbnail(member.user.displayAvatarURL())
+    .addFields({ name: 'Invited by', value: invitedBy, inline: true });
 
   await welcomeChannel.send({
     embeds: [welcome],
@@ -529,6 +530,112 @@ client.on(Events.InteractionCreate, async interaction => {
       ],
       ephemeral: true,
     });
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === 'help') {
+    const help = new EmbedBuilder()
+      .setColor(0x3498db)
+      .setTitle('Flow Launcher Bot')
+      .setDescription('Support and moderation tools for the Flow Launcher community.')
+      .addFields(
+        { name: 'Support', value: '`/ticket-panel` Post the support panel\n`/rules` Post the server rules\n`/honeypot` Post the honeypot warning', inline: false },
+        { name: 'Utilities', value: '`/ping` Check bot latency\n`/server-info` View server details\n`/user-info` View member details\n`/rizz-ai` Get a friendly pickup line', inline: false },
+        { name: 'Moderation', value: '`/clear amount` Delete up to 99 recent messages\n`?delete <number>` Delete up to 99 messages', inline: false },
+        { name: 'Owner tools', value: '`/backup` Save the server layout\n`/build` Restore the saved layout\n`/add` Get the bot invite button', inline: false },
+      )
+      .setFooter({ text: 'Need help? Open a General Support ticket.' });
+    await interaction.reply({ embeds: [help], ephemeral: true });
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === 'ping') {
+    const startedAt = Date.now();
+    await interaction.deferReply({ ephemeral: true });
+    const roundTrip = Date.now() - startedAt;
+    const websocketPing = Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) + ' ms' : 'Connecting';
+    const ping = new EmbedBuilder()
+      .setColor(0x3498db)
+      .setTitle('Connection status')
+      .addFields(
+        { name: 'WebSocket', value: websocketPing, inline: true },
+        { name: 'Interaction', value: roundTrip + ' ms', inline: true },
+      )
+      .setFooter({ text: 'Lower latency means a faster response.' });
+    await interaction.editReply({ embeds: [ping] });
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === 'server-info') {
+    if (!interaction.inGuild()) {
+      await interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
+      return;
+    }
+    const server = interaction.guild;
+    const info = new EmbedBuilder()
+      .setColor(0x3498db)
+      .setTitle(server.name)
+      .setThumbnail(server.iconURL({ size: 256 }) || null)
+      .addFields(
+        { name: 'Owner', value: '<@' + server.ownerId + '>', inline: true },
+        { name: 'Members', value: String(server.memberCount ?? 'Unknown'), inline: true },
+        { name: 'Created', value: '<t:' + Math.floor(server.createdTimestamp / 1000) + ':D>', inline: true },
+        { name: 'Channels', value: String(server.channels.cache.size), inline: true },
+        { name: 'Roles', value: String(server.roles.cache.size), inline: true },
+        { name: 'Boost level', value: 'Level ' + server.premiumTier, inline: true },
+      )
+      .setFooter({ text: 'Server ID: ' + server.id });
+    await interaction.reply({ embeds: [info], ephemeral: true });
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === 'user-info') {
+    if (!interaction.inGuild()) {
+      await interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
+      return;
+    }
+    const user = interaction.options.getUser('user') || interaction.user;
+    const member = interaction.guild.members.cache.get(user.id);
+    const roles = member
+      ? member.roles.cache.filter(role => role.id !== interaction.guildId).map(role => role.toString()).slice(0, 10).join(' ') || 'No roles'
+      : 'Member data is not cached.';
+    const info = new EmbedBuilder()
+      .setColor(0x3498db)
+      .setTitle('Member information')
+      .setThumbnail(user.displayAvatarURL({ size: 256 }))
+      .addFields(
+        { name: 'User', value: user.tag || user.username, inline: true },
+        { name: 'Account created', value: '<t:' + Math.floor(user.createdTimestamp / 1000) + ':D>', inline: true },
+        { name: 'Joined server', value: member?.joinedTimestamp ? '<t:' + Math.floor(member.joinedTimestamp / 1000) + ':D>' : 'Not available', inline: true },
+        { name: 'Roles', value: roles, inline: false },
+      )
+      .setFooter({ text: 'User ID: ' + user.id });
+    await interaction.reply({ embeds: [info], ephemeral: true });
+    return;
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
+    if (!interaction.inGuild() || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      await interaction.reply({ content: 'You need the Manage Messages permission to use this command.', ephemeral: true });
+      return;
+    }
+    if (!interaction.appPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      await interaction.reply({ content: 'I need the Manage Messages permission in this channel.', ephemeral: true });
+      return;
+    }
+    const amount = interaction.options.getInteger('amount', true);
+    if (!interaction.channel?.bulkDelete) {
+      await interaction.reply({ content: 'This command cannot clear messages in this channel.', ephemeral: true });
+      return;
+    }
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const deleted = await interaction.channel.bulkDelete(amount, true);
+      await interaction.editReply('Deleted ' + deleted.size + ' recent message(s). Messages older than 14 days are skipped by Discord.');
+    } catch (error) {
+      console.error('Clear command failed:', error);
+      await interaction.editReply('Could not clear messages. Check my channel permissions and try again.');
+    }
     return;
   }
 
