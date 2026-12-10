@@ -83,6 +83,17 @@ function interactionHasRole(interaction, roleId) {
   return Array.isArray(roles) && roles.includes(roleId);
 }
 
+function isClosedTicketChannel(channel, ownerId) {
+  if (!channel) return false;
+  const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(channel.topic || '');
+  if (closedTopic?.[1] === ownerId) return true;
+
+  const openTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(channel.topic || '');
+  return channel.parentId === TICKET_CATEGORY_ID &&
+    channel.name.startsWith('closed-') &&
+    openTopic?.[1] === ownerId;
+}
+
 async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketType, openingMessageId) {
   if (requestedTicketRatings.has(ticketChannel.id)) return;
 
@@ -1273,16 +1284,6 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     try {
       if (!alreadyAcknowledged) await interaction.deferUpdate();
 
-      const closedPanel = createFlowEmbed(
-        '🔒 Ticket closed',
-        'This conversation is now locked. Choose an action below if you need to continue or remove the ticket.',
-      )
-        .addFields(
-          { name: 'Status', value: 'Closed by ' + interaction.user.toString(), inline: true },
-          { name: 'Next step', value: 'Reopen the ticket or permanently delete it.', inline: true },
-        )
-        .setFooter({ text: 'Ticket controls • Deletion requires confirmation' });
-
       const deleteButton = new ButtonBuilder()
         .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
         .setLabel('Delete ticket')
@@ -1294,36 +1295,74 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setEmoji('🔓')
         .setStyle(ButtonStyle.Primary);
 
-      const closingUpdates = [
-        ticketChannel.permissionOverwrites.edit(ownerId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: false,
-          AttachFiles: false,
-          EmbedLinks: false,
-        }),
-        ticketChannel.setName('closed-' + ticketChannel.name.replace(/^closed-/, '').slice(0, 93)),
-        ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : '') + (ticketTopic[3] ? ':opening:' + ticketTopic[3] : '')),
+      const closingActions = [
+        {
+          label: 'lock ticket owner',
+          promise: ticketChannel.permissionOverwrites.edit(ownerId, {
+            ViewChannel: true,
+            ReadMessageHistory: true,
+            SendMessages: false,
+            AttachFiles: false,
+            EmbedLinks: false,
+          }),
+        },
+        {
+          label: 'rename ticket channel',
+          promise: ticketChannel.setName('closed-' + ticketChannel.name.replace(/^closed-/, '').slice(0, 93)),
+        },
+        {
+          label: 'mark ticket closed',
+          promise: ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : '') + (ticketTopic[3] ? ':opening:' + ticketTopic[3] : '')),
+        },
       ];
       if (staffRoleId !== 'none') {
-        closingUpdates.push(ticketChannel.permissionOverwrites.edit(staffRoleId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: false,
-          AttachFiles: false,
-          EmbedLinks: false,
-        }));
+        closingActions.push({
+          label: 'lock staff role',
+          promise: ticketChannel.permissionOverwrites.edit(staffRoleId, {
+            ViewChannel: true,
+            ReadMessageHistory: true,
+            SendMessages: false,
+            AttachFiles: false,
+            EmbedLinks: false,
+          }),
+        });
       }
       if (claimerId && claimerId !== ownerId) {
-        closingUpdates.push(ticketChannel.permissionOverwrites.edit(claimerId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: false,
-          AttachFiles: false,
-          EmbedLinks: false,
-        }));
+        closingActions.push({
+          label: 'lock ticket claimer',
+          promise: ticketChannel.permissionOverwrites.edit(claimerId, {
+            ViewChannel: true,
+            ReadMessageHistory: true,
+            SendMessages: false,
+            AttachFiles: false,
+            EmbedLinks: false,
+          }),
+        });
       }
-      await Promise.all(closingUpdates);
+
+      const closeResults = await Promise.allSettled(closingActions.map(action => action.promise));
+      const closeErrors = closeResults.flatMap((result, index) => {
+        if (result.status === 'fulfilled') return [];
+        console.error('Ticket close action failed (' + closingActions[index].label + '):', result.reason);
+        return [closingActions[index].label];
+      });
+
+      const closedPanel = createFlowEmbed(
+        '🔒 Ticket closed',
+        'This conversation is now locked. Choose an action below if you need to continue or remove the ticket.',
+      )
+        .addFields(
+          { name: 'Status', value: 'Closed by ' + interaction.user.toString(), inline: true },
+          { name: 'Next step', value: 'Reopen the ticket or permanently delete it.', inline: true },
+        )
+        .setFooter({ text: 'Ticket controls • Deletion requires confirmation' });
+      if (closeErrors.length) {
+        closedPanel.addFields({
+          name: 'Notice',
+          value: 'Some channel settings could not be updated. An administrator should review this ticket.',
+          inline: false,
+        });
+      }
 
       closedPanelMessage = await ticketChannel.send({
         embeds: [closedPanel],
@@ -1356,7 +1395,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       await interaction.reply({ content: 'Only the person who requested deletion can confirm it.', ephemeral: true });
       return;
     }
-    if (!interaction.channel?.topic?.startsWith('ticket-closed:' + ownerId)) {
+    if (!isClosedTicketChannel(interaction.channel, ownerId)) {
       await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
       return;
     }
@@ -1383,7 +1422,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       await interaction.reply({ content: 'Only ticket staff or administrators can delete this channel.', ephemeral: true });
       return;
     }
-    if (!interaction.channel?.topic?.startsWith('ticket-closed:' + ownerId)) {
+    if (!isClosedTicketChannel(interaction.channel, ownerId)) {
       await interaction.reply({ content: 'Close this ticket before deleting its channel.', ephemeral: true });
       return;
     }
@@ -1409,7 +1448,8 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   if (reopenMatch) {
     const [, typeId, ownerId, staffRoleId] = reopenMatch;
     const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
-    if (!closedTopic || closedTopic[1] !== ownerId) {
+    const openTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
+    if (!isClosedTicketChannel(interaction.channel, ownerId)) {
       await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
       return;
     }
@@ -1433,7 +1473,8 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           EmbedLinks: true,
         });
       }
-      const claimerId = closedTopic[2];
+      const claimerId = closedTopic?.[2] || openTopic?.[2];
+      const openingMessageId = closedTopic?.[3] || openTopic?.[3];
       if (claimerId && claimerId !== ownerId) {
         await interaction.channel.permissionOverwrites.delete(claimerId).catch(() => {});
       }
@@ -1444,7 +1485,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         ? legacyNumberedName[2] + '-' + legacyNumberedName[1]
         : suffix;
       await interaction.channel.setName(reopenedName.slice(0, 100));
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}${closedTopic[3] ? ':opening:' + closedTopic[3] : ''}`);
+      await interaction.channel.setTopic(`ticket-owner:${ownerId}${openingMessageId ? ':opening:' + openingMessageId : ''}`);
 
       const ticketMessages = await interaction.channel.messages.fetch({ limit: 100 });
       const openingMessage = ticketMessages.find(message =>
