@@ -1052,15 +1052,18 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           throw new Error('Configured ticket rating channel is unavailable or not text based.');
         }
 
-        const ratingLog = createFlowEmbed('⭐ New support rating', request)
+        const ratingLog = createFlowEmbed(
+          '⭐ New support rating',
+          'A member has shared feedback about their support ticket.',
+        )
           .addFields(
             { name: 'Rating', value: rating + '/5  ' + '⭐'.repeat(Number(rating)), inline: true },
             { name: 'Category', value: fieldValue('Category'), inline: true },
-            { name: 'Ticket', value: ticketName + '  •  ' + ticketChannelId, inline: false },
+            { name: 'Ticket request', value: request.slice(0, 1024), inline: false },
             { name: 'Opened by', value: fieldValue('Opened by'), inline: true },
             { name: 'Closed by', value: fieldValue('Closed by'), inline: true },
           )
-          .setFooter({ text: 'Flow Launcher Support  •  Feedback received' });
+          .setFooter({ text: ticketName + '  •  Ticket ID ' + ticketChannelId });
         await logChannel.send({ embeds: [ratingLog] });
         ratingSaved = true;
 
