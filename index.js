@@ -170,12 +170,21 @@ async function deleteBotMessagesAndLeave(guild) {
   );
 
   for (const channel of [...channels.values()]) {
-    if (channel.threads?.fetchActive) {
+    if (!channel.threads) continue;
+    try {
+      const activeThreads = await channel.threads.fetchActive();
+      for (const thread of activeThreads.threads.values()) channels.set(thread.id, thread);
+    } catch (error) {
+      console.error('Could not inspect active threads in ' + channel.id + ':', error);
+    }
+
+    for (const type of ['public', 'private']) {
       try {
-        const activeThreads = await channel.threads.fetchActive();
-        for (const thread of activeThreads.threads.values()) channels.set(thread.id, thread);
+        const archivedThreads = await channel.threads.fetchArchived({ type, fetchAll: true });
+        for (const thread of archivedThreads.threads.values()) channels.set(thread.id, thread);
       } catch (error) {
-        console.error('Could not inspect active threads in ' + channel.id + ':', error);
+        failedChannels.push((channel.name || channel.id) + ' (' + type + ' archived threads)');
+        console.error('Could not inspect archived ' + type + ' threads in ' + channel.id + ':', error);
       }
     }
   }
@@ -345,21 +354,29 @@ client.on(Events.MessageCreate, async message => {
     if (leavingGuilds.has(message.guild.id)) return;
 
     leavingGuilds.add(message.guild.id);
+    let result = { deletedCount: 0, failedChannels: [] };
     try {
-      const result = await deleteBotMessagesAndLeave(message.guild);
-      const summary =
-        'Flow Launcher Bot removed ' + result.deletedCount + ' of its messages and is leaving ' +
-        message.guild.name + '.' +
-        (result.failedChannels.length
-          ? '\nCould not inspect: ' + result.failedChannels.slice(0, 15).join(', ')
-          : '');
-      await message.author.send(summary).catch(error => {
-        console.error('Could not DM leave summary to the bot owner:', error);
-      });
+      result = await deleteBotMessagesAndLeave(message.guild);
+    } catch (error) {
+      result.failedChannels.push('cleanup failed: ' + error.message);
+      console.error('Owner leave cleanup failed:', error);
+    }
+
+    const summary =
+      'Flow Launcher Bot removed ' + result.deletedCount + ' of its messages and is leaving ' +
+      message.guild.name + '.' +
+      (result.failedChannels.length
+        ? '\nSome channels could not be cleaned: ' + result.failedChannels.slice(0, 15).join(', ')
+        : '');
+    await message.author.send(summary).catch(error => {
+      console.error('Could not DM leave summary to the bot owner:', error);
+    });
+
+    try {
       await message.guild.leave();
     } catch (error) {
-      console.error('Owner leave command failed:', error);
-      await message.author.send('The leave cleanup failed before the bot could leave ' + message.guild.name + '.').catch(() => {});
+      console.error('Could not leave guild after owner command:', error);
+      await message.author.send('Cleanup finished, but the bot could not leave ' + message.guild.name + '.').catch(() => {});
     } finally {
       leavingGuilds.delete(message.guild.id);
     }
