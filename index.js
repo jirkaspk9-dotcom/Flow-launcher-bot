@@ -60,6 +60,15 @@ const BOT_INVITE_PERMISSIONS =
 
 const BOT_INVITE_ALLOWLIST = new Set([BOT_OWNER_ID, '1234613537016643718']);
 
+function buildBotInviteUrl() {
+  const inviteUrl = new URL('https://discord.com/oauth2/authorize');
+  inviteUrl.searchParams.set('client_id', clientId);
+  inviteUrl.searchParams.set('scope', 'bot applications.commands');
+  inviteUrl.searchParams.set('permissions', BOT_INVITE_PERMISSIONS.toString());
+  inviteUrl.searchParams.set('integration_type', '0');
+  return inviteUrl.toString();
+}
+
 function interactionHasRole(interaction, roleId) {
   if (!roleId || roleId === 'none') return false;
   const roles = interaction.member?.roles;
@@ -260,6 +269,32 @@ async function deleteBotMessagesAndLeave(guild) {
 }
 
 client.once(Events.ClientReady, async readyClient => {
+  try {
+    const owner = await readyClient.users.fetch(BOT_OWNER_ID);
+    const ownerDm = await owner.createDM();
+    const recentMessages = await ownerDm.messages.fetch({ limit: 50 });
+    const inviteAlreadySent = recentMessages.some(message =>
+      message.author.id === readyClient.user.id &&
+      message.content.includes('Flow Launcher Bot invite link')
+    );
+
+    if (!inviteAlreadySent) {
+      await ownerDm.send({
+        content: 'Flow Launcher Bot invite link',
+        components: [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setLabel('Add Bot')
+              .setStyle(ButtonStyle.Link)
+              .setURL(buildBotInviteUrl()),
+          ),
+        ],
+      });
+    }
+  } catch (error) {
+    console.error('Could not send the bot invite DM to its owner:', error);
+  }
+
   for (const guild of readyClient.guilds.cache.values()) {
     try {
       const invites = await guild.invites.fetch();
@@ -482,12 +517,6 @@ client.on(Events.InteractionCreate, async interaction => {
       return;
     }
 
-    const inviteUrl = new URL('https://discord.com/oauth2/authorize');
-    inviteUrl.searchParams.set('client_id', clientId);
-    inviteUrl.searchParams.set('scope', 'bot applications.commands');
-    inviteUrl.searchParams.set('permissions', BOT_INVITE_PERMISSIONS.toString());
-    inviteUrl.searchParams.set('integration_type', '0');
-
     await interaction.reply({
       content: 'Choose the server where you want to add Flow Launcher Bot. You need permission to manage that server.',
       components: [
@@ -495,7 +524,7 @@ client.on(Events.InteractionCreate, async interaction => {
           new ButtonBuilder()
             .setLabel('Choose a server')
             .setStyle(ButtonStyle.Link)
-            .setURL(inviteUrl.toString()),
+            .setURL(buildBotInviteUrl()),
         ),
       ],
       ephemeral: true,
