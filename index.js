@@ -1019,7 +1019,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   }
 
   if (interaction.isButton()) {
-    const ratingMatch = /^ticket:rate:(\\d+):(\\d+):([1-5])$/.exec(interaction.customId);
+    const ratingMatch = /^ticket:rate:(\d+):(\d+):([1-5])$/.exec(interaction.customId);
     if (ratingMatch) {
       const [, ticketChannelId, ownerId, rating] = ratingMatch;
       if (interaction.user.id !== ownerId) {
@@ -1433,15 +1433,17 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       await interaction.channel.setName(reopenedName.slice(0, 100));
       await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
 
-      const welcome = createFlowEmbed(
-        `${ticketType.emoji} ${ticketType.title}`,
-        `${ticketType.prompt}\n\nA member of our team will be with you shortly.`,
-      )
-        .addFields(
-          { name: 'Ticket', value: '`' + interaction.channel.name.replace(/^closed-/, '') + '`', inline: true },
-          { name: 'Status', value: 'Reopened', inline: true },
-        )
-        .setFooter({ text: 'Keep all details in this private channel.' });
+      const ticketMessages = await interaction.channel.messages.fetch({ limit: 100 });
+      const openingMessage = ticketMessages.find(message =>
+        message.author.id === client.user.id &&
+        message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
+      );
+      if (!openingMessage) throw new Error('Could not find the original ticket request message.');
+
+      const welcome = new EmbedBuilder(openingMessage.embeds[0].toJSON())
+        .setColor(BRAND_BLUE)
+        .setFooter({ text: 'Ticket reopened  •  Keep all details in this private channel.' })
+        .setTimestamp();
       const claimButton = new ButtonBuilder()
         .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
         .setLabel('Claim')
@@ -1452,11 +1454,16 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setLabel('Close ticket')
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
-      await interaction.message.edit({
+      await openingMessage.edit({
         content: `<@${ownerId}>${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
         embeds: [welcome],
         components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
         allowedMentions: { users: [ownerId], roles: staffRoleId === 'none' ? [] : [staffRoleId] },
+      });
+      await interaction.message.edit({
+        content: '🔓 **Ticket reopened**  •  The active controls are on the original ticket message.',
+        embeds: [],
+        components: [],
       });
     } catch (error) {
       console.error('Ticket reopen failed:', error);
