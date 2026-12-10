@@ -46,6 +46,7 @@ const HONEYPOT_CHANNEL_ID = '1573806151403835605';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
 const BOT_OWNER_ID = '1512070602394177675';
+const BRAND_BLUE = 0x2563EB;
 const BOT_INVITE_PERMISSIONS =
   PermissionFlagsBits.ManageChannels |
   PermissionFlagsBits.ManageRoles |
@@ -76,6 +77,19 @@ function interactionHasRole(interaction, roleId) {
   return Array.isArray(roles) && roles.includes(roleId);
 }
 
+function createFlowEmbed(title, description) {
+  const embed = new EmbedBuilder()
+    .setColor(BRAND_BLUE)
+    .setTitle(title)
+    .setFooter({ text: 'FLOW LAUNCHER  •  COMMUNITY SUPPORT' })
+    .setTimestamp();
+
+  const avatar = client.user?.displayAvatarURL();
+  if (avatar) embed.setAuthor({ name: 'FLOW LAUNCHER', iconURL: avatar });
+  if (description) embed.setDescription(description);
+  return embed;
+}
+
 const RIZZ_LINES = [
   'Are you a keyboard? Because you’re just my type.',
   'Do you have a map? I keep getting lost in your eyes.',
@@ -89,13 +103,13 @@ const RIZZ_LINES = [
   'Is your name Google? Because you have everything I was searching for.',
 ];
 const TICKET_TYPES = [
-  { id: 'general', slug: 'general', emoji: '💬', title: 'General Support',
-    description: 'Get help with the launcher or hack client.',
+  { id: 'general', slug: 'general', emoji: '💬', title: 'General Support', buttonLabel: 'General Support',
+    description: 'Help with the launcher or hack client.',
     prompt: 'Tell us whether you need help with the launcher or hack client, and describe the issue.' },
-  { id: 'bug', slug: 'bug', emoji: '🐛', title: 'Bug Report',
+  { id: 'bug', slug: 'bug', emoji: '🐛', title: 'Bug Report', buttonLabel: 'Report a Bug',
     description: 'Report a bug or something that is not working correctly.',
     prompt: 'Describe what happened, what you expected, and how staff can reproduce the bug.' },
-  { id: 'media', slug: 'media', emoji: '🎬', title: 'Media',
+  { id: 'media', slug: 'media', emoji: '🎬', title: 'Media', buttonLabel: 'Media Support',
     description: 'Media rank, partnerships, and content questions.',
     prompt: 'Tell us about your media question, partnership, or content request.' },
 ];
@@ -126,7 +140,7 @@ function writeHoneypotData(data) {
 
 function buildHoneypotPanel(count) {
   const panel = new EmbedBuilder()
-    .setColor(0x3498db)
+    .setColor(BRAND_BLUE)
     .setTitle('Honeypot')
     .setDescription('> Do not send a message in this channel under any circumstances, or you will be banned from Flow Launcher and might not be able to join back later.')
     .setFooter({ text: 'This channel is monitored.' });
@@ -364,7 +378,7 @@ client.on(Events.GuildMemberAdd, async member => {
   if (!welcomeChannel?.isTextBased()) return;
 
   const welcome = new EmbedBuilder()
-    .setColor(0x3498db)
+    .setColor(BRAND_BLUE)
     .setTitle('👋 Welcome to Flow Launcher')
     .setDescription(`Welcome ${member} to Flow Launcher! Check out <#1563677772545663076> for updates!\n\n🛒 Shop: soon`)
     .setThumbnail(member.user.displayAvatarURL())
@@ -535,7 +549,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
   if (interaction.isChatInputCommand() && interaction.commandName === 'help') {
     const help = new EmbedBuilder()
-      .setColor(0x3498db)
+      .setColor(BRAND_BLUE)
       .setTitle('Flow Launcher Bot')
       .setDescription('Support and moderation tools for the Flow Launcher community.')
       .addFields(
@@ -555,7 +569,7 @@ client.on(Events.InteractionCreate, async interaction => {
     const roundTrip = Date.now() - startedAt;
     const websocketPing = Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) + ' ms' : 'Connecting';
     const ping = new EmbedBuilder()
-      .setColor(0x3498db)
+      .setColor(BRAND_BLUE)
       .setTitle('Connection status')
       .addFields(
         { name: 'WebSocket', value: websocketPing, inline: true },
@@ -573,7 +587,7 @@ client.on(Events.InteractionCreate, async interaction => {
     }
     const server = interaction.guild;
     const info = new EmbedBuilder()
-      .setColor(0x3498db)
+      .setColor(BRAND_BLUE)
       .setTitle(server.name);
     const serverIcon = server.iconURL({ size: 256 });
     if (serverIcon) info.setThumbnail(serverIcon);
@@ -601,7 +615,7 @@ client.on(Events.InteractionCreate, async interaction => {
       ? member.roles.cache.filter(role => role.id !== interaction.guildId).map(role => role.toString()).slice(0, 10).join(' ') || 'No roles'
       : 'Member data is not cached.';
     const info = new EmbedBuilder()
-      .setColor(0x3498db)
+      .setColor(BRAND_BLUE)
       .setTitle('Member information')
       .setThumbnail(user.displayAvatarURL({ size: 256 }))
       .addFields(
@@ -719,7 +733,7 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       const rulesPanel = new ContainerBuilder()
-        .setAccentColor(0x3498db)
+        .setAccentColor(BRAND_BLUE)
         .addTextDisplayComponents(
           new TextDisplayBuilder().setContent(
             `## 📜 Server Rules
@@ -769,10 +783,10 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
     const staffRole = interaction.options.getRole('staff_role');
     const panel = new ContainerBuilder()
-      .setAccentColor(0x3498db)
+      .setAccentColor(BRAND_BLUE)
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          '## 🎫 Support\nNeed a hand? Pick a category and open a ticket.\n\n*Please open one ticket at a time.*',
+          '## 🔷 FLOW LAUNCHER  /  SUPPORT CENTER\nChoose the category that best matches your request. Our team will help as soon as possible.\n\n🔒 Tickets are private. Please open one ticket at a time.',
         ),
       );
 
@@ -786,11 +800,17 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           new ActionRowBuilder().addComponents(
             new ButtonBuilder()
               .setCustomId(`ticket:open:${type.id}:${staffRole?.id || 'none'}`)
-              .setLabel('Open')
+              .setLabel(type.buttonLabel)
+              .setEmoji(type.emoji)
               .setStyle(ButtonStyle.Primary),
           ),
         );
     }
+
+    panel.addSeparatorComponents(new SeparatorBuilder())
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent('*Flow Launcher Community Support  •  Private tickets*'),
+      );
 
     await interaction.channel.send({
       components: [panel],
@@ -880,11 +900,15 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setLabel('Close ticket')
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
-      const welcome = new EmbedBuilder()
-        .setColor(0x3498db)
-        .setTitle(`${ticketType.emoji} ${ticketType.title}`)
-        .setDescription(`${ticketType.prompt} A staff member will reply as soon as possible.`)
-        .setFooter({ text: 'You can close this ticket when your issue is resolved.' });
+      const welcome = createFlowEmbed(
+        `${ticketType.emoji} ${ticketType.title}`,
+        `${ticketType.prompt}\n\nA member of our team will be with you shortly.`,
+      )
+        .addFields(
+          { name: 'Ticket', value: '`' + ticket.name + '`', inline: true },
+          { name: 'Opened by', value: interaction.user.toString(), inline: true },
+        )
+        .setFooter({ text: 'Keep all details in this private channel.' });
 
       await ticket.send({
         content: `${interaction.user}${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
@@ -895,7 +919,19 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           roles: staffRoleId === 'none' ? [] : [staffRoleId],
         },
       });
-      await interaction.editReply(`Your ticket is ready: ${ticket}`);
+      const readyEmbed = createFlowEmbed('Your ticket is ready', `${ticketType.title} has been opened. Use the button below to jump to your private ticket.`);
+      await interaction.editReply({
+        embeds: [readyEmbed],
+        components: [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setLabel('View ticket')
+              .setEmoji('🎫')
+              .setStyle(ButtonStyle.Link)
+              .setURL('https://discord.com/channels/' + interaction.guildId + '/' + ticket.id),
+          ),
+        ],
+      });
     } catch (error) {
       console.error('Ticket creation failed:', error);
       await interaction.editReply('Could not create your ticket. Please contact a server administrator.');
@@ -967,7 +1003,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
       await interaction.message.edit({
-        content: `Claimed by ${interaction.user}.`,
+        content: `✅ **Ticket claimed**\nHandled by ${interaction.user}.`,
         components: [new ActionRowBuilder().addComponents(claimedButton, unclaimButton, closeButton)],
         allowedMentions: { users: [interaction.user.id] },
       });
@@ -1028,7 +1064,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         .setEmoji('🔒')
         .setStyle(ButtonStyle.Danger);
       await interaction.message.edit({
-        content: 'Ticket unclaimed.',
+        content: '↩️ **Ticket unclaimed**\nThe staff team can reply again.',
         components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
         allowedMentions: { parse: [] },
       });
@@ -1073,11 +1109,15 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
     try {
       if (!alreadyAcknowledged) await interaction.deferUpdate();
 
-      const closedPanel = new EmbedBuilder()
-        .setColor(0x3498db)
-        .setTitle('CLOSED TICKET')
-        .setDescription('This ticket is closed. Choose whether to reopen it or delete the channel.')
-        .setFooter({ text: 'Closed by ' + interaction.user.tag });
+      const closedPanel = createFlowEmbed(
+        '🔒 Ticket closed',
+        'This conversation is now locked. Choose an action below if you need to continue or remove the ticket.',
+      )
+        .addFields(
+          { name: 'Status', value: 'Closed by ' + interaction.user.toString(), inline: true },
+          { name: 'Next step', value: 'Reopen the ticket or permanently delete it.', inline: true },
+        )
+        .setFooter({ text: 'Ticket controls • Deletion requires confirmation' });
 
       const disabledDelete = new ButtonBuilder()
         .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
@@ -1140,7 +1180,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
       });
       await interaction.message.edit({
-        content: 'Ticket closed. See the latest message for next steps.',
+        content: '🔒 **Ticket closed**  •  Use the panel below to reopen or delete this ticket.',
         components: [],
       });
     } catch (error) {
@@ -1258,11 +1298,15 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       await interaction.channel.setName(reopenedName.slice(0, 100));
       await interaction.channel.setTopic(`ticket-owner:${ownerId}`);
 
-      const welcome = new EmbedBuilder()
-        .setColor(0x3498db)
-        .setTitle(`${ticketType.emoji} ${ticketType.title}`)
-        .setDescription(`${ticketType.prompt} A staff member will reply as soon as possible.`)
-        .setFooter({ text: 'You can close this ticket when your issue is resolved.' });
+      const welcome = createFlowEmbed(
+        `${ticketType.emoji} ${ticketType.title}`,
+        `${ticketType.prompt}\n\nA member of our team will be with you shortly.`,
+      )
+        .addFields(
+          { name: 'Ticket', value: '`' + interaction.channel.name.replace(/^closed-/, '') + '`', inline: true },
+          { name: 'Status', value: 'Reopened', inline: true },
+        )
+        .setFooter({ text: 'Keep all details in this private channel.' });
       const claimButton = new ButtonBuilder()
         .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
         .setLabel('Claim')
