@@ -46,6 +46,18 @@ const HONEYPOT_CHANNEL_ID = '1573806151403835605';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
 const BOT_OWNER_ID = '1512070602394177675';
+const BOT_INVITE_PERMISSIONS =
+  PermissionFlagsBits.ManageChannels |
+  PermissionFlagsBits.ManageRoles |
+  PermissionFlagsBits.ViewAuditLog |
+  PermissionFlagsBits.BanMembers |
+  PermissionFlagsBits.ManageMessages |
+  PermissionFlagsBits.ViewChannel |
+  PermissionFlagsBits.SendMessages |
+  PermissionFlagsBits.EmbedLinks |
+  PermissionFlagsBits.ReadMessageHistory |
+  PermissionFlagsBits.ManageThreads;
+
 const BOT_INVITE_ALLOWLIST = new Set([BOT_OWNER_ID, '1234613537016643718']);
 const RIZZ_LINES = [
   'Are you a keyboard? Because you’re just my type.',
@@ -455,6 +467,33 @@ client.on(Events.MessageCreate, async message => {
 });
 
 client.on(Events.InteractionCreate, async interaction => {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'add') {
+    if (interaction.user.id !== BOT_OWNER_ID) {
+      await interaction.reply({ content: 'Only the bot owner can generate an invite link.', ephemeral: true });
+      return;
+    }
+
+    const inviteUrl = new URL('https://discord.com/oauth2/authorize');
+    inviteUrl.searchParams.set('client_id', clientId);
+    inviteUrl.searchParams.set('scope', 'bot applications.commands');
+    inviteUrl.searchParams.set('permissions', BOT_INVITE_PERMISSIONS.toString());
+    inviteUrl.searchParams.set('integration_type', '0');
+
+    await interaction.reply({
+      content: 'Choose the server where you want to add Flow Launcher Bot. You need permission to manage that server.',
+      components: [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setLabel('Choose a server')
+            .setStyle(ButtonStyle.Link)
+            .setURL(inviteUrl.toString()),
+        ),
+      ],
+      ephemeral: true,
+    });
+    return;
+  }
+
   if (
     interaction.isChatInputCommand() &&
     ['backup', 'build'].includes(interaction.commandName)
