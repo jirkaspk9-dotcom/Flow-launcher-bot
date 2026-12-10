@@ -53,9 +53,9 @@ Owner ID `1512070602394177675` can use owner tools without Administrator permiss
 
 ## Tickets
 
-Run `/ticket-panel` where members should open tickets. Optionally select the staff role. Tickets are created in category `1563684117890076722` and named by type and sequence, for example `general-0001`.
+Run `/ticket-panel` where members should open tickets. Optionally select the staff role. Clicking a category opens a private form with a question tailored to General Support, Bug Report, or Media. The member's response is shown at the top of the ticket. Tickets are created in category `1563684117890076722` and named by type and sequence, for example `general-0001`.
 
-Members can close their ticket. Staff can claim it; while claimed, the selected staff role is read-only and the claimer can reply. The claimer or an administrator can unclaim. Closing posts a separate panel to reopen or delete the ticket; deletion requires confirmation.
+Members can close their ticket. Staff can claim it; while claimed, the selected staff role is read-only and the claimer can reply. The claimer or an administrator can unclaim. Closing posts a separate panel to reopen or delete the ticket; deletion requires confirmation. After closing, the bot DMs the ticket opener a 1–5 star survey. Once submitted, a compact feedback card with the original request, opener, closer, ticket, and rating is posted in channel `1573498937061412947`. The bot needs permission to DM members, and the feedback channel must be accessible to it.
 
 The bot needs Manage Channels permission and access to the configured ticket category.
 
