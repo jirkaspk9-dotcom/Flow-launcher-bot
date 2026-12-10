@@ -38,6 +38,7 @@ const client = new Client({
 });
 const creatingTickets = new Set();
 const claimingTickets = new Set();
+const leavingGuilds = new Set();
 const inviteUses = new Map();
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
@@ -157,6 +158,78 @@ function getNextTicketNumber(guild) {
   return nextNumber;
 }
 
+
+async function deleteBotMessagesAndLeave(guild) {
+  let deletedCount = 0;
+  const failedChannels = [];
+  const allChannels = await guild.channels.fetch();
+  const channels = new Map(
+    [...allChannels.values()]
+      .filter(channel => channel.messages?.fetch)
+      .map(channel => [channel.id, channel]),
+  );
+
+  for (const channel of [...channels.values()]) {
+    if (channel.threads?.fetchActive) {
+      try {
+        const activeThreads = await channel.threads.fetchActive();
+        for (const thread of activeThreads.threads.values()) channels.set(thread.id, thread);
+      } catch (error) {
+        console.error('Could not inspect active threads in ' + channel.id + ':', error);
+      }
+    }
+  }
+
+  for (const channel of channels.values()) {
+    try {
+      let before;
+      while (true) {
+        const options = { limit: 100 };
+        if (before) options.before = before;
+        const batch = await channel.messages.fetch(options);
+        if (!batch.size) break;
+
+        const ownMessages = batch.filter(message => message.author.id === client.user.id);
+        const recentMessages = ownMessages.filter(message => Date.now() - message.createdTimestamp < 14 * 24 * 60 * 60 * 1000);
+        const oldMessages = ownMessages.filter(message => Date.now() - message.createdTimestamp >= 14 * 24 * 60 * 60 * 1000);
+
+        if (recentMessages.size) {
+          try {
+            const deleted = await channel.bulkDelete(recentMessages, true);
+            deletedCount += deleted.size;
+          } catch {
+            for (const message of recentMessages.values()) {
+              try {
+                await message.delete();
+                deletedCount++;
+              } catch (error) {
+                console.error('Could not delete bot message ' + message.id + ':', error);
+              }
+            }
+          }
+        }
+
+        for (const message of oldMessages.values()) {
+          try {
+            await message.delete();
+            deletedCount++;
+          } catch (error) {
+            console.error('Could not delete old bot message ' + message.id + ':', error);
+          }
+        }
+
+        before = batch.last().id;
+        if (batch.size < 100) break;
+      }
+    } catch (error) {
+      failedChannels.push(channel.name || channel.id);
+      console.error('Could not clean channel ' + channel.id + ':', error);
+    }
+  }
+
+  return { deletedCount, failedChannels };
+}
+
 client.once(Events.ClientReady, async readyClient => {
   for (const guild of readyClient.guilds.cache.values()) {
     try {
@@ -266,6 +339,32 @@ const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 
 client.on(Events.MessageCreate, async message => {
   if (!message.guild || message.author.bot || !message.channel.isTextBased()) return;
+
+  if (message.content.trim().toLowerCase() === '?leave') {
+    if (message.author.id !== BOT_OWNER_ID) return;
+    if (leavingGuilds.has(message.guild.id)) return;
+
+    leavingGuilds.add(message.guild.id);
+    try {
+      const result = await deleteBotMessagesAndLeave(message.guild);
+      const summary =
+        'Flow Launcher Bot removed ' + result.deletedCount + ' of its messages and is leaving ' +
+        message.guild.name + '.' +
+        (result.failedChannels.length
+          ? '\nCould not inspect: ' + result.failedChannels.slice(0, 15).join(', ')
+          : '');
+      await message.author.send(summary).catch(error => {
+        console.error('Could not DM leave summary to the bot owner:', error);
+      });
+      await message.guild.leave();
+    } catch (error) {
+      console.error('Owner leave command failed:', error);
+      await message.author.send('The leave cleanup failed before the bot could leave ' + message.guild.name + '.').catch(() => {});
+    } finally {
+      leavingGuilds.delete(message.guild.id);
+    }
+    return;
+  }
 
   const deleteCommand = /^\?delete\s+(\d+)$/i.exec(message.content.trim());
   if (deleteCommand) {
