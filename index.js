@@ -34,25 +34,32 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
-  GatewayIntentBits.GuildMembers,
-  GatewayIntentBits.GuildInvites,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildInvites,
     GatewayIntentBits.MessageContent,
   ],
 });
+
 const creatingTickets = new Set();
 const claimingTickets = new Set();
 const requestedTicketRatings = new Set();
 const submittedTicketRatings = new Set();
 const leavingGuilds = new Set();
 const inviteUses = new Map();
+
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
 const HONEYPOT_CHANNEL_ID = '1573806151403835605';
 const TICKET_RATINGS_CHANNEL_ID = '1573498937061412947';
 const HONEYPOT_DATA_PATH = path.join(__dirname, 'data', 'honeypot-count.json');
 const LINK_ALLOWED_ROLE_ID = '1574689652278038548';
+
+// Role automatically assigned to every new human member
+const AUTO_ROLE_ID = '1566139769946247168';
+
 const BOT_OWNER_ID = '1512070602394177675';
 const BRAND_BLUE = 0x2563EB;
+
 const BOT_INVITE_PERMISSIONS =
   PermissionFlagsBits.ManageChannels |
   PermissionFlagsBits.ManageRoles |
@@ -100,6 +107,7 @@ async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketTyp
   let openingMessage = openingMessageId
     ? await ticketChannel.messages.fetch(openingMessageId).catch(() => null)
     : null;
+
   if (!openingMessage) {
     const recentMessages = await ticketChannel.messages.fetch({ limit: 50 });
     openingMessage = recentMessages.find(message =>
@@ -107,8 +115,10 @@ async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketTyp
       message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
     );
   }
+
   const request = openingMessage?.embeds[0]?.description || 'No request details were saved.';
   const ticketName = ticketChannel.name.replace(/^closed-/, '');
+
   const ratingCard = createFlowEmbed(
     'How was your support experience?',
     'Please rate the help you received by choosing a score from 1 to 5.',
@@ -118,7 +128,7 @@ async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketTyp
     { name: 'Your request', value: request.slice(0, 1024), inline: false },
     { name: 'Opened by', value: '<@' + ownerId + '>', inline: true },
     { name: 'Closed by', value: closer.toString(), inline: true },
-  ).setFooter({ text: 'Flow Launcher Support  •  One rating per ticket' });
+  ).setFooter({ text: 'Glow Vanilla Support  •  One rating per ticket' });
 
   const buttons = [1, 2, 3, 4, 5].map(rating =>
     new ButtonBuilder()
@@ -133,6 +143,7 @@ async function sendTicketRatingRequest(ticketChannel, ownerId, closer, ticketTyp
     embeds: [ratingCard],
     components: [new ActionRowBuilder().addComponents(buttons)],
   });
+
   requestedTicketRatings.add(ticketChannel.id);
 }
 
@@ -140,12 +151,13 @@ function createFlowEmbed(title, description) {
   const embed = new EmbedBuilder()
     .setColor(BRAND_BLUE)
     .setTitle(title)
-    .setFooter({ text: 'FLOW LAUNCHER  •  COMMUNITY SUPPORT' })
+    .setFooter({ text: 'GLOW VANILLA  •  COMMUNITY SUPPORT' })
     .setTimestamp();
 
   const avatar = client.user?.displayAvatarURL();
-  if (avatar) embed.setAuthor({ name: 'FLOW LAUNCHER', iconURL: avatar });
+  if (avatar) embed.setAuthor({ name: 'GLOW VANILLA', iconURL: avatar });
   if (description) embed.setDescription(description);
+
   return embed;
 }
 
@@ -161,22 +173,41 @@ const RIZZ_LINES = [
   'You must be a good song, because I want to hear more about you.',
   'Is your name Google? Because you have everything I was searching for.',
 ];
+
 const TICKET_TYPES = [
-  { id: 'general', slug: 'general', emoji: '💬', title: 'General Support', buttonLabel: 'General Support',
+  {
+    id: 'general',
+    slug: 'general',
+    emoji: '💬',
+    title: 'General Support',
+    buttonLabel: 'General Support',
     description: 'Help with the launcher or hack client.',
     questionLabel: 'What do you need help with?',
     placeholder: 'Describe your launcher or hack client issue and what you have tried.',
-    prompt: 'Tell us whether you need help with the launcher or hack client, and describe the issue.' },
-  { id: 'bug', slug: 'bug', emoji: '🐛', title: 'Bug Report', buttonLabel: 'Report a Bug',
+    prompt: 'Tell us whether you need help with the launcher or hack client, and describe the issue.'
+  },
+  {
+    id: 'bug',
+    slug: 'bug',
+    emoji: '🐛',
+    title: 'Bug Report',
+    buttonLabel: 'Report a Bug',
     description: 'Report a bug or something that is not working correctly.',
     questionLabel: 'What bug did you encounter?',
     placeholder: 'What happened, what did you expect, and how can we reproduce it?',
-    prompt: 'Describe what happened, what you expected, and how staff can reproduce the bug.' },
-  { id: 'media', slug: 'media', emoji: '🎬', title: 'Media', buttonLabel: 'Media Support',
+    prompt: 'Describe what happened, what you expected, and how staff can reproduce the bug.'
+  },
+  {
+    id: 'media',
+    slug: 'media',
+    emoji: '🎬',
+    title: 'Media',
+    buttonLabel: 'Media Support',
     description: 'Media rank, partnerships, and content questions.',
     questionLabel: 'What is your media request?',
     placeholder: 'Tell us about your channel, partnership, or content question.',
-    prompt: 'Tell us about your media question, partnership, or content request.' },
+    prompt: 'Tell us about your media question, partnership, or content request.'
+  },
 ];
 
 const TICKET_COUNTERS_PATH = path.join(__dirname, 'data', 'ticket-counters.json');
@@ -206,16 +237,18 @@ function writeHoneypotData(data) {
 function buildHoneypotPanel(count) {
   const panel = createFlowEmbed(
     '🛡️ Honeypot protection',
-    'This channel is a security trap. Do not send messages here; members who do will be banned from Flow Launcher.',
+    'This channel is a security trap. Do not send messages here; members who do will be banned from Glow Vanilla.',
   )
     .addFields({ name: 'Enforcement', value: 'Messages are removed and the sender is banned.', inline: true })
     .setFooter({ text: 'Security channel  •  Monitored automatically' });
+
   const countButton = new ButtonBuilder()
     .setCustomId('honeypot:count')
     .setLabel(`${count} banned`)
     .setEmoji('👤')
     .setStyle(ButtonStyle.Secondary)
     .setDisabled(true);
+
   return {
     embeds: [panel],
     components: [new ActionRowBuilder().addComponents(countButton)],
@@ -224,6 +257,7 @@ function buildHoneypotPanel(count) {
 
 function getNextTicketNumber(guild) {
   let counters = {};
+
   try {
     const savedCounters = JSON.parse(fs.readFileSync(TICKET_COUNTERS_PATH, 'utf8'));
     if (savedCounters && typeof savedCounters === 'object' && !Array.isArray(savedCounters)) {
@@ -237,17 +271,21 @@ function getNextTicketNumber(guild) {
 
   let highestNumber = 0;
   let legacyTicketCount = 0;
+
   for (const channel of guild.channels.cache.values()) {
     if (channel.type !== ChannelType.GuildText) continue;
+
     const belongsToTickets =
       channel.parentId === TICKET_CATEGORY_ID ||
       channel.topic?.startsWith('ticket-owner:') ||
       channel.topic?.startsWith('ticket-closed:');
+
     if (!belongsToTickets) continue;
 
     const numberedName =
       /^(?:closed-)?(?:ticket-)?(\d+)-(?:general|bug|media)$/.exec(channel.name) ||
       /^(?:closed-)?(?:general|bug|media)-(\d+)$/.exec(channel.name);
+
     if (numberedName) {
       highestNumber = Math.max(highestNumber, Number(numberedName[1]));
     } else if (/^(?:ticket-|closed-)/.test(channel.name)) {
@@ -258,20 +296,22 @@ function getNextTicketNumber(guild) {
   const savedNumber = Number(counters[guild.id]) || 0;
   const nextNumber = Math.max(savedNumber, highestNumber + legacyTicketCount) + 1;
   counters[guild.id] = nextNumber;
+
   try {
     fs.mkdirSync(path.dirname(TICKET_COUNTERS_PATH), { recursive: true });
     fs.writeFileSync(TICKET_COUNTERS_PATH, JSON.stringify(counters, null, 2));
   } catch (error) {
     console.error('Could not save ticket counter:', error);
   }
+
   return nextNumber;
 }
-
 
 async function deleteBotMessagesAndLeave(guild) {
   let deletedCount = 0;
   const failedChannels = [];
   const allChannels = await guild.channels.fetch();
+
   const channels = new Map(
     [...allChannels.values()]
       .filter(channel => channel.messages?.fetch)
@@ -280,6 +320,7 @@ async function deleteBotMessagesAndLeave(guild) {
 
   for (const channel of [...channels.values()]) {
     if (!channel.threads) continue;
+
     try {
       const activeThreads = await channel.threads.fetchActive();
       for (const thread of activeThreads.threads.values()) channels.set(thread.id, thread);
@@ -301,15 +342,21 @@ async function deleteBotMessagesAndLeave(guild) {
   for (const channel of channels.values()) {
     try {
       let before;
+
       while (true) {
         const options = { limit: 100 };
         if (before) options.before = before;
+
         const batch = await channel.messages.fetch(options);
         if (!batch.size) break;
 
         const ownMessages = batch.filter(message => message.author.id === client.user.id);
-        const recentMessages = ownMessages.filter(message => Date.now() - message.createdTimestamp < 14 * 24 * 60 * 60 * 1000);
-        const oldMessages = ownMessages.filter(message => Date.now() - message.createdTimestamp >= 14 * 24 * 60 * 60 * 1000);
+        const recentMessages = ownMessages.filter(message =>
+          Date.now() - message.createdTimestamp < 14 * 24 * 60 * 60 * 1000
+        );
+        const oldMessages = ownMessages.filter(message =>
+          Date.now() - message.createdTimestamp >= 14 * 24 * 60 * 60 * 1000
+        );
 
         if (recentMessages.size) {
           try {
@@ -353,19 +400,21 @@ client.once(Events.ClientReady, async readyClient => {
     const owner = await readyClient.users.fetch(BOT_OWNER_ID);
     const ownerDm = await owner.createDM();
     const recentMessages = await ownerDm.messages.fetch({ limit: 50 });
+
     const inviteAlreadySent = recentMessages.some(message =>
       message.author.id === readyClient.user.id &&
-      (message.content.includes('Flow Launcher Bot invite link') ||
-        message.embeds.some(embed => embed.title === 'Add Flow Launcher Bot'))
+      (message.content.includes('Glow Vanilla Bot invite link') ||
+        message.embeds.some(embed => embed.title === 'Add Glow Vanilla Bot'))
     );
 
     if (!inviteAlreadySent) {
       const inviteCard = createFlowEmbed(
-        'Add Flow Launcher Bot',
-        'Invite Flow Launcher Bot to a server you manage. Discord will let you choose the server and review the requested permissions.',
+        'Add Glow Vanilla Bot',
+        'Invite Glow Vanilla Bot to a server you manage. Discord will let you choose the server and review the requested permissions.',
       ).addFields(
         { name: 'Setup', value: 'Choose a server where you have permission to manage it.', inline: false },
       );
+
       await ownerDm.send({
         embeds: [inviteCard],
         components: [
@@ -403,13 +452,33 @@ client.on(Events.InviteDelete, invite => {
   inviteUses.get(invite.guild.id)?.delete(invite.code);
 });
 
+// New member handler
 client.on(Events.GuildMemberAdd, async member => {
+  // Automatically assign the role to every new human member
+  if (!member.user.bot) {
+    try {
+      await member.roles.add(
+        AUTO_ROLE_ID,
+        'Automatic role for new members'
+      );
+
+      console.log(`Assigned automatic role to ${member.user.tag}.`);
+    } catch (error) {
+      console.error(
+        `Could not assign automatic role to ${member.user.tag}:`,
+        error
+      );
+    }
+  }
+
+  // Keep the existing protection against unauthorized bots
   if (member.user.bot) {
     try {
       const auditLogs = await member.guild.fetchAuditLogs({
         type: AuditLogEvent.BotAdd,
         limit: 6,
       });
+
       const entry = auditLogs.entries.find(log =>
         log.target?.id === member.id &&
         Date.now() - log.createdTimestamp < 30_000
@@ -426,6 +495,7 @@ client.on(Events.GuildMemberAdd, async member => {
       }
 
       await member.ban({ reason: `Unauthorized bot added by ${entry.executor.tag}` });
+
       await member.guild.members.ban(entry.executor.id, {
         reason: `Added unauthorized bot ${member.user.tag}`,
       }).catch(error => {
@@ -434,25 +504,40 @@ client.on(Events.GuildMemberAdd, async member => {
     } catch (error) {
       console.error(`Could not process newly added bot ${member.id}:`, error);
     }
+
     return;
   }
 
   let invitedBy = 'Unknown';
+
   try {
     const previous = inviteUses.get(member.guild.id) || new Map();
     const currentInvites = await member.guild.invites.fetch();
-    const usedInvite = currentInvites.find(invite => (invite.uses ?? 0) > (previous.get(invite.code) ?? 0));
-    if (usedInvite?.inviter) invitedBy = usedInvite.inviter.toString();
-    inviteUses.set(member.guild.id, new Map(currentInvites.map(invite => [invite.code, invite.uses ?? 0])));
+
+    const usedInvite = currentInvites.find(invite =>
+      (invite.uses ?? 0) > (previous.get(invite.code) ?? 0)
+    );
+
+    if (usedInvite?.inviter) {
+      invitedBy = usedInvite.inviter.toString();
+    }
+
+    inviteUses.set(
+      member.guild.id,
+      new Map(currentInvites.map(invite => [invite.code, invite.uses ?? 0]))
+    );
   } catch (error) {
     console.error(`Could not identify inviter in guild ${member.guild.id}:`, error);
   }
 
-  const welcomeChannel = await member.guild.channels.fetch('1563677773514539108').catch(() => null);
+  const welcomeChannel = await member.guild.channels
+    .fetch('1563677773514539108')
+    .catch(() => null);
+
   if (!welcomeChannel?.isTextBased()) return;
 
   const welcome = createFlowEmbed(
-    '👋 Welcome to Flow Launcher',
+    '👋 Welcome to Glow Vanilla',
     `Welcome ${member}! We’re glad you’re here.\n\n📢 Updates: <#1563677772545663076>\n🛒 Shop: coming soon`,
   )
     .setThumbnail(member.user.displayAvatarURL())
@@ -466,23 +551,32 @@ client.on(Events.GuildMemberAdd, async member => {
 
 client.once(Events.ClientReady, async readyClient => {
   console.log(`Logged in as ${readyClient.user.tag}.`);
+
   let targetGuildId = guildId;
+
   if (!targetGuildId) {
-    const welcomeChannel = await readyClient.channels.fetch('1563677773514539108').catch(() => null);
+    const welcomeChannel = await readyClient.channels
+      .fetch('1563677773514539108')
+      .catch(() => null);
+
     targetGuildId = welcomeChannel?.guildId || null;
   }
 
   const route = targetGuildId
     ? Routes.applicationGuildCommands(clientId, targetGuildId)
     : Routes.applicationCommands(clientId);
+
   try {
     const rest = new REST({ version: '10' }).setToken(token);
+
     if (targetGuildId) {
       await rest.put(Routes.applicationCommands(clientId), { body: [] });
     }
+
     await rest.put(route, {
       body: commands.map(command => command.toJSON()),
     });
+
     console.log(targetGuildId
       ? `Registered slash commands in server ${targetGuildId}.`
       : 'Registered global slash commands.');
@@ -502,7 +596,9 @@ client.on(Events.MessageCreate, async message => {
     if (leavingGuilds.has(message.guild.id)) return;
 
     leavingGuilds.add(message.guild.id);
+
     let result = { deletedCount: 0, failedChannels: [] };
+
     try {
       result = await deleteBotMessagesAndLeave(message.guild);
     } catch (error) {
@@ -511,11 +607,12 @@ client.on(Events.MessageCreate, async message => {
     }
 
     const summary =
-      'Flow Launcher Bot removed ' + result.deletedCount + ' of its messages and is leaving ' +
+      'Glow Vanilla Bot removed ' + result.deletedCount + ' of its messages and is leaving ' +
       message.guild.name + '.' +
       (result.failedChannels.length
         ? '\nSome channels could not be cleaned: ' + result.failedChannels.slice(0, 15).join(', ')
         : '');
+
     await message.author.send(summary).catch(error => {
       console.error('Could not DM leave summary to the bot owner:', error);
     });
@@ -524,35 +621,55 @@ client.on(Events.MessageCreate, async message => {
       await message.guild.leave();
     } catch (error) {
       console.error('Could not leave guild after owner command:', error);
-      await message.author.send('Cleanup finished, but the bot could not leave ' + message.guild.name + '.').catch(() => {});
+
+      await message.author.send(
+        'Cleanup finished, but the bot could not leave ' + message.guild.name + '.'
+      ).catch(() => {});
     } finally {
       leavingGuilds.delete(message.guild.id);
     }
+
     return;
   }
 
   const deleteCommand = /^\?delete\s+(\d+)$/i.exec(message.content.trim());
+
   if (deleteCommand) {
-    if (message.author.id !== BOT_OWNER_ID && !message.member?.permissions.has(PermissionFlagsBits.ManageMessages)) {
-      await message.reply({ content: 'You need the Manage Messages permission to use this command.' }).catch(() => {});
+    if (
+      message.author.id !== BOT_OWNER_ID &&
+      !message.member?.permissions.has(PermissionFlagsBits.ManageMessages)
+    ) {
+      await message.reply({
+        content: 'You need the Manage Messages permission to use this command.'
+      }).catch(() => {});
       return;
     }
 
     const amount = Number(deleteCommand[1]);
+
     if (amount < 1 || amount > 99) {
-      await message.reply({ content: 'Choose a number between 1 and 99.' }).catch(() => {});
+      await message.reply({
+        content: 'Choose a number between 1 and 99.'
+      }).catch(() => {});
       return;
     }
 
     try {
       const deleted = await message.channel.bulkDelete(amount + 1, true);
-      const confirmation = await message.channel.send(`🧹 Deleted ${Math.max(0, deleted.size - 1)} message(s).`);
+      const confirmation = await message.channel.send(
+        `🧹 Deleted ${Math.max(0, deleted.size - 1)} message(s).`
+      );
+
       const timer = setTimeout(() => confirmation.delete().catch(() => {}), 5_000);
       timer.unref?.();
     } catch (error) {
       console.error('Could not delete messages:', error);
-      await message.reply({ content: 'I could not delete those messages. Check my Manage Messages permission.' }).catch(() => {});
+
+      await message.reply({
+        content: 'I could not delete those messages. Check my Manage Messages permission.'
+      }).catch(() => {});
     }
+
     return;
   }
 
@@ -560,12 +677,16 @@ client.on(Events.MessageCreate, async message => {
     try {
       await message.delete().catch(() => {});
       await message.member?.ban({ reason: 'Sent a message in the honeypot channel.' });
+
       const data = readHoneypotData();
       data.count += 1;
       writeHoneypotData(data);
 
       const channel = await client.channels.fetch(HONEYPOT_CHANNEL_ID).catch(() => null);
-      const panelMessage = data.messageId ? await channel?.messages.fetch(data.messageId).catch(() => null) : null;
+      const panelMessage = data.messageId
+        ? await channel?.messages.fetch(data.messageId).catch(() => null)
+        : null;
+
       if (panelMessage) {
         await panelMessage.edit(buildHoneypotPanel(data.count)).catch(error => {
           console.error('Could not update honeypot count:', error);
@@ -574,6 +695,7 @@ client.on(Events.MessageCreate, async message => {
     } catch (error) {
       console.error(`Could not apply honeypot ban to ${message.author.id}:`, error);
     }
+
     return;
   }
 
@@ -591,6 +713,7 @@ client.on(Events.MessageCreate, async message => {
       content: message.author.toString() + " Links aren't allowed here.",
       allowedMentions: { users: [message.author.id] },
     });
+
     const deleteTimer = setTimeout(() => warning.delete().catch(() => {}), 5_000);
     deleteTimer.unref?.();
   } catch (error) {
@@ -600,68 +723,100 @@ client.on(Events.MessageCreate, async message => {
 
 client.on(Events.InteractionCreate, async interaction => {
   try {
-  if (interaction.isChatInputCommand() && interaction.commandName === 'add') {
-    if (interaction.user.id !== BOT_OWNER_ID) {
-      await interaction.reply({ content: 'Only the bot owner can generate an invite link.', ephemeral: true });
+    if (interaction.isChatInputCommand() && interaction.commandName === 'add') {
+      if (interaction.user.id !== BOT_OWNER_ID) {
+        await interaction.reply({
+          content: 'Only the bot owner can generate an invite link.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.reply({
+        content: 'Choose the server where you want to add Glow Vanilla Bot. You need permission to manage that server.',
+        components: [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setLabel('Choose a server')
+              .setStyle(ButtonStyle.Link)
+              .setURL(buildBotInviteUrl()),
+          ),
+        ],
+        ephemeral: true,
+      });
+
       return;
     }
 
-    await interaction.reply({
-      content: 'Choose the server where you want to add Flow Launcher Bot. You need permission to manage that server.',
-      components: [
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder()
-            .setLabel('Choose a server')
-            .setStyle(ButtonStyle.Link)
-            .setURL(buildBotInviteUrl()),
-        ),
-      ],
-      ephemeral: true,
-    });
-    return;
-  }
-
-  if (interaction.isChatInputCommand() && interaction.commandName === 'help') {
-    const help = createFlowEmbed(
-      '🤖 Flow Launcher  /  Command Guide',
-      'Support, moderation, and community tools in one place.',
-    )
-      .addFields(
-        { name: 'Support', value: '`/ticket-panel` Post the support panel\n`/rules` Post the server rules\n`/honeypot` Post the honeypot warning', inline: false },
-        { name: 'Utilities', value: '`/ping` Check bot latency\n`/server-info` View server details\n`/user-info` View member details\n`/rizz-ai` Get a friendly pickup line', inline: false },
-        { name: 'Moderation', value: '`/clear amount` Delete up to 99 recent messages\n`?delete <number>` Delete up to 99 messages', inline: false },
-        { name: 'Owner tools', value: '`/backup` Save the server layout\n`/build` Restore the saved layout\n`/add` Get the bot invite button', inline: false },
+    if (interaction.isChatInputCommand() && interaction.commandName === 'help') {
+      const help = createFlowEmbed(
+        '🤖 Glow Vanilla  /  Command Guide',
+        'Support, moderation, and community tools in one place.',
       )
-      .setFooter({ text: 'Need help? Open a General Support ticket.' });
-    await interaction.reply({ embeds: [help], ephemeral: true });
-    return;
-  }
+        .addFields(
+          {
+            name: 'Support',
+            value: '`/ticket-panel` Post the support panel\n`/rules` Post the server rules\n`/honeypot` Post the honeypot warning',
+            inline: false
+          },
+          {
+            name: 'Utilities',
+            value: '`/ping` Check bot latency\n`/server-info` View server details\n`/user-info` View member details\n`/rizz-ai` Get a friendly pickup line',
+            inline: false
+          },
+          {
+            name: 'Moderation',
+            value: '`/clear amount` Delete up to 99 recent messages\n`?delete <number>` Delete up to 99 messages',
+            inline: false
+          },
+          {
+            name: 'Owner tools',
+            value: '`/backup` Save the server layout\n`/build` Restore the saved layout\n`/add` Get the bot invite button',
+            inline: false
+          },
+        )
+        .setFooter({ text: 'Need help? Open a General Support ticket.' });
 
-  if (interaction.isChatInputCommand() && interaction.commandName === 'ping') {
-    const startedAt = Date.now();
-    await interaction.deferReply({ ephemeral: true });
-    const roundTrip = Date.now() - startedAt;
-    const websocketPing = Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) + ' ms' : 'Connecting';
-    const ping = createFlowEmbed('📡 Connection status')
-      .addFields(
-        { name: 'WebSocket', value: websocketPing, inline: true },
-        { name: 'Interaction', value: roundTrip + ' ms', inline: true },
-      )
-      .setFooter({ text: 'Lower latency means a faster response.' });
-    await interaction.editReply({ embeds: [ping] });
-    return;
-  }
-
-  if (interaction.isChatInputCommand() && interaction.commandName === 'server-info') {
-    if (!interaction.inGuild()) {
-      await interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
+      await interaction.reply({ embeds: [help], ephemeral: true });
       return;
     }
-    const server = interaction.guild;
-    const info = createFlowEmbed('🏠 ' + server.name);
-    const serverIcon = server.iconURL({ size: 256 });
-    if (serverIcon) info.setThumbnail(serverIcon);
-    info.addFields(
+
+    if (interaction.isChatInputCommand() && interaction.commandName === 'ping') {
+      const startedAt = Date.now();
+      await interaction.deferReply({ ephemeral: true });
+
+      const roundTrip = Date.now() - startedAt;
+      const websocketPing = Number.isFinite(client.ws.ping)
+        ? Math.round(client.ws.ping) + ' ms'
+        : 'Connecting';
+
+      const ping = createFlowEmbed('📡 Connection status')
+        .addFields(
+          { name: 'WebSocket', value: websocketPing, inline: true },
+          { name: 'Interaction', value: roundTrip + ' ms', inline: true },
+        )
+        .setFooter({ text: 'Lower latency means a faster response.' });
+
+      await interaction.editReply({ embeds: [ping] });
+      return;
+    }
+
+    if (interaction.isChatInputCommand() && interaction.commandName === 'server-info') {
+      if (!interaction.inGuild()) {
+        await interaction.reply({
+          content: 'This command can only be used in a server.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const server = interaction.guild;
+      const info = createFlowEmbed('🏠 ' + server.name);
+      const serverIcon = server.iconURL({ size: 256 });
+
+      if (serverIcon) info.setThumbnail(serverIcon);
+
+      info.addFields(
         { name: 'Owner', value: '<@' + server.ownerId + '>', inline: true },
         { name: 'Members', value: String(server.memberCount ?? 'Unknown'), inline: true },
         { name: 'Created', value: '<t:' + Math.floor(server.createdTimestamp / 1000) + ':D>', inline: true },
@@ -669,154 +824,243 @@ client.on(Events.InteractionCreate, async interaction => {
         { name: 'Roles', value: String(server.roles.cache.size), inline: true },
         { name: 'Boost level', value: 'Level ' + server.premiumTier, inline: true },
       )
-      .setFooter({ text: 'Server ID: ' + server.id });
-    await interaction.reply({ embeds: [info], ephemeral: true });
-    return;
-  }
+        .setFooter({ text: 'Server ID: ' + server.id });
 
-  if (interaction.isChatInputCommand() && interaction.commandName === 'user-info') {
-    if (!interaction.inGuild()) {
-      await interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
-      return;
-    }
-    const user = interaction.options.getUser('user') || interaction.user;
-    const member = interaction.guild.members.cache.get(user.id);
-    const roles = member
-      ? member.roles.cache.filter(role => role.id !== interaction.guildId).map(role => role.toString()).slice(0, 10).join(' ') || 'No roles'
-      : 'Member data is not cached.';
-    const info = createFlowEmbed('👤 Member profile')
-      .setThumbnail(user.displayAvatarURL({ size: 256 }))
-      .addFields(
-        { name: 'User', value: user.tag || user.username, inline: true },
-        { name: 'Account created', value: '<t:' + Math.floor(user.createdTimestamp / 1000) + ':D>', inline: true },
-        { name: 'Joined server', value: member?.joinedTimestamp ? '<t:' + Math.floor(member.joinedTimestamp / 1000) + ':D>' : 'Not available', inline: true },
-        { name: 'Roles', value: roles, inline: false },
-      )
-      .setFooter({ text: 'User ID: ' + user.id });
-    await interaction.reply({ embeds: [info], ephemeral: true });
-    return;
-  }
-
-  if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
-    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages))) {
-      await interaction.reply({ content: 'You need the Manage Messages permission to use this command.', ephemeral: true });
-      return;
-    }
-    if (!interaction.appPermissions?.has(PermissionFlagsBits.ManageMessages)) {
-      await interaction.reply({ content: 'I need the Manage Messages permission in this channel.', ephemeral: true });
-      return;
-    }
-    const amount = interaction.options.getInteger('amount', true);
-    if (!interaction.channel?.bulkDelete) {
-      await interaction.reply({ content: 'This command cannot clear messages in this channel.', ephemeral: true });
-      return;
-    }
-    await interaction.deferReply({ ephemeral: true });
-    try {
-      const deleted = await interaction.channel.bulkDelete(amount, true);
-      await interaction.editReply('Deleted ' + deleted.size + ' recent message(s). Messages older than 14 days are skipped by Discord.');
-    } catch (error) {
-      console.error('Clear command failed:', error);
-      await interaction.editReply('Could not clear messages. Check my channel permissions and try again.');
-    }
-    return;
-  }
-
-  if (
-    interaction.isChatInputCommand() &&
-    ['backup', 'build'].includes(interaction.commandName)
-  ) {
-    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
-      await interaction.reply({ content: 'Only server administrators can use this command.', ephemeral: true });
+      await interaction.reply({ embeds: [info], ephemeral: true });
       return;
     }
 
-    await interaction.deferReply({ ephemeral: true });
-    try {
-      if (interaction.commandName === 'backup') {
-        const result = await createServerBackup(interaction.guild);
-        await interaction.editReply(
-          `Server backup saved: ${result.roles} roles and ${result.channels} channels. Keep the host's data folder persistent.`,
-        );
+    if (interaction.isChatInputCommand() && interaction.commandName === 'user-info') {
+      if (!interaction.inGuild()) {
+        await interaction.reply({
+          content: 'This command can only be used in a server.',
+          ephemeral: true
+        });
         return;
       }
 
-      const result = await buildServerFromBackup(interaction.guild);
-      const channelErrors = result.errors.filter(error => error.startsWith('Could not restore channel'));
-      const roleErrors = result.errors.filter(error => error.startsWith('Could not restore role'));
-      const backupTime = result.backupCreatedAt
-        ? '<t:' + Math.floor(new Date(result.backupCreatedAt).getTime() / 1000) + ':F>'
-        : 'unknown';
-      const summary = [
-        'Using backup from ' + backupTime + ' (' + result.channelsInBackup + ' saved channels).',
-        'Restored or matched ' + result.channelsRestored + ' of ' + result.channelsInBackup + ' saved channels.',
-        'Restored or matched ' + result.rolesRestored + ' saved roles.',
-        ...channelErrors.slice(0, 5),
-        ...roleErrors.slice(0, 3),
-      ];
-      const errorCount = channelErrors.length + roleErrors.length;
-      if (errorCount > 8) summary.push('And ' + (errorCount - 8) + ' more restore error(s).');
-      await interaction.editReply(summary.join('\n').slice(0, 1900));
-    } catch (error) {
-      console.error(`Server ${interaction.commandName} failed:`, error);
-      await interaction.editReply(
-        interaction.commandName === 'build'
-          ? 'Could not restore the server structure. Run /backup first and check the bot permissions.'
-          : 'Could not save the server backup. Check the host storage and try again.',
-      );
-    }
-    return;
-  }
+      const user = interaction.options.getUser('user') || interaction.user;
+      const member = interaction.guild.members.cache.get(user.id);
 
-  if (interaction.isChatInputCommand() && interaction.commandName === 'rizz-ai') {
-    const line = RIZZ_LINES[Math.floor(Math.random() * RIZZ_LINES.length)];
-    const card = createFlowEmbed('💘 A little rizz', '_' + line + '_')
-      .setFooter({ text: 'Keep it kind  •  Flow Launcher Community' });
-    await interaction.reply({ embeds: [card] });
-    return;
-  }
+      const roles = member
+        ? member.roles.cache
+          .filter(role => role.id !== interaction.guildId)
+          .map(role => role.toString())
+          .slice(0, 10)
+          .join(' ') || 'No roles'
+        : 'Member data is not cached.';
 
-  if (interaction.isChatInputCommand() && interaction.commandName === 'honeypot') {
-    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
-      await interaction.reply({ content: 'Only server administrators can post the honeypot panel.', ephemeral: true });
+      const info = createFlowEmbed('👤 Member profile')
+        .setThumbnail(user.displayAvatarURL({ size: 256 }))
+        .addFields(
+          { name: 'User', value: user.tag || user.username, inline: true },
+          { name: 'Account created', value: '<t:' + Math.floor(user.createdTimestamp / 1000) + ':D>', inline: true },
+          { name: 'Joined server', value: member?.joinedTimestamp ? '<t:' + Math.floor(member.joinedTimestamp / 1000) + ':D>' : 'Not available', inline: true },
+          { name: 'Roles', value: roles, inline: false },
+        )
+        .setFooter({ text: 'User ID: ' + user.id });
+
+      await interaction.reply({ embeds: [info], ephemeral: true });
       return;
     }
 
-    await interaction.deferReply({ ephemeral: true });
-    try {
-      const honeypotChannel = await client.channels.fetch(HONEYPOT_CHANNEL_ID);
-      if (!honeypotChannel?.isTextBased()) throw new Error('Configured honeypot channel is not a text channel.');
-
-      const data = readHoneypotData();
-      const panelMessage = await honeypotChannel.send(buildHoneypotPanel(data.count));
-      data.messageId = panelMessage.id;
-      writeHoneypotData(data);
-      await interaction.editReply(`Honeypot panel posted in <#${HONEYPOT_CHANNEL_ID}>.`);
-    } catch (error) {
-      console.error('Could not post honeypot panel:', error);
-      await interaction.editReply('Could not post the honeypot panel. Check the bot permissions in that channel.');
-    }
-    return;
-  }
-
-  if (interaction.isChatInputCommand() && interaction.commandName === 'rules') {
-    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
-      await interaction.reply({ content: 'Only server administrators can post the rules panel.', ephemeral: true });
-      return;
-    }
-
-    await interaction.deferReply({ ephemeral: true });
-    try {
-      const rulesChannel = await client.channels.fetch(RULES_CHANNEL_ID);
-      if (!rulesChannel?.isTextBased()) {
-        throw new Error('Configured rules channel is not a text channel.');
+    if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
+        )
+      ) {
+        await interaction.reply({
+          content: 'You need the Manage Messages permission to use this command.',
+          ephemeral: true
+        });
+        return;
       }
 
-      const rulesPanel = new ContainerBuilder()
-        .setAccentColor(BRAND_BLUE)
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            `## 📜 Server Rules
+      if (!interaction.appPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+        await interaction.reply({
+          content: 'I need the Manage Messages permission in this channel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const amount = interaction.options.getInteger('amount', true);
+
+      if (!interaction.channel?.bulkDelete) {
+        await interaction.reply({
+          content: 'This command cannot clear messages in this channel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+
+      try {
+        const deleted = await interaction.channel.bulkDelete(amount, true);
+
+        await interaction.editReply(
+          'Deleted ' + deleted.size + ' recent message(s). Messages older than 14 days are skipped by Discord.'
+        );
+      } catch (error) {
+        console.error('Clear command failed:', error);
+
+        await interaction.editReply(
+          'Could not clear messages. Check my channel permissions and try again.'
+        );
+      }
+
+      return;
+    }
+
+    if (
+      interaction.isChatInputCommand() &&
+      ['backup', 'build'].includes(interaction.commandName)
+    ) {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        )
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can use this command.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+
+      try {
+        if (interaction.commandName === 'backup') {
+          const result = await createServerBackup(interaction.guild);
+
+          await interaction.editReply(
+            `Server backup saved: ${result.roles} roles and ${result.channels} channels. Keep the host's data folder persistent.`,
+          );
+
+          return;
+        }
+
+        const result = await buildServerFromBackup(interaction.guild);
+        const channelErrors = result.errors.filter(error => error.startsWith('Could not restore channel'));
+        const roleErrors = result.errors.filter(error => error.startsWith('Could not restore role'));
+
+        const backupTime = result.backupCreatedAt
+          ? '<t:' + Math.floor(new Date(result.backupCreatedAt).getTime() / 1000) + ':F>'
+          : 'unknown';
+
+        const summary = [
+          'Using backup from ' + backupTime + ' (' + result.channelsInBackup + ' saved channels).',
+          'Restored or matched ' + result.channelsRestored + ' of ' + result.channelsInBackup + ' saved channels.',
+          'Restored or matched ' + result.rolesRestored + ' saved roles.',
+          ...channelErrors.slice(0, 5),
+          ...roleErrors.slice(0, 3),
+        ];
+
+        const errorCount = channelErrors.length + roleErrors.length;
+        if (errorCount > 8) summary.push('And ' + (errorCount - 8) + ' more restore error(s).');
+
+        await interaction.editReply(summary.join('\n').slice(0, 1900));
+      } catch (error) {
+        console.error(`Server ${interaction.commandName} failed:`, error);
+
+        await interaction.editReply(
+          interaction.commandName === 'build'
+            ? 'Could not restore the server structure. Run /backup first and check the bot permissions.'
+            : 'Could not save the server backup. Check the host storage and try again.',
+        );
+      }
+
+      return;
+    }
+
+    if (interaction.isChatInputCommand() && interaction.commandName === 'rizz-ai') {
+      const line = RIZZ_LINES[Math.floor(Math.random() * RIZZ_LINES.length)];
+
+      const card = createFlowEmbed('💘 A little rizz', '_' + line + '_')
+        .setFooter({ text: 'Keep it kind  •  Glow Vanilla Community' });
+
+      await interaction.reply({ embeds: [card] });
+      return;
+    }
+
+    if (interaction.isChatInputCommand() && interaction.commandName === 'honeypot') {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        )
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can post the honeypot panel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+
+      try {
+        const honeypotChannel = await client.channels.fetch(HONEYPOT_CHANNEL_ID);
+
+        if (!honeypotChannel?.isTextBased()) {
+          throw new Error('Configured honeypot channel is not a text channel.');
+        }
+
+        const data = readHoneypotData();
+        const panelMessage = await honeypotChannel.send(buildHoneypotPanel(data.count));
+
+        data.messageId = panelMessage.id;
+        writeHoneypotData(data);
+
+        await interaction.editReply(`Honeypot panel posted in <#${HONEYPOT_CHANNEL_ID}>.`);
+      } catch (error) {
+        console.error('Could not post honeypot panel:', error);
+
+        await interaction.editReply(
+          'Could not post the honeypot panel. Check the bot permissions in that channel.'
+        );
+      }
+
+      return;
+    }
+
+    if (interaction.isChatInputCommand() && interaction.commandName === 'rules') {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        )
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can post the rules panel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+
+      try {
+        const rulesChannel = await client.channels.fetch(RULES_CHANNEL_ID);
+
+        if (!rulesChannel?.isTextBased()) {
+          throw new Error('Configured rules channel is not a text channel.');
+        }
+
+        const rulesPanel = new ContainerBuilder()
+          .setAccentColor(BRAND_BLUE)
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              `## 📜 Server Rules
 
 **1. Do Not Abuse Bugs or Glitches**
 Do not exploit bugs or glitches in the bot or server. If you are caught abusing them, you will be punished accordingly.
@@ -840,696 +1084,946 @@ Do not use or attempt to bypass filters to say the N-word or any other racial sl
 Do not spam messages or repeatedly ping members or staff. If you ask a question and receive no response, wait before asking again. Sending the same message more than twice is considered spam.
 
 > ⚠️ Breaking these rules may result in warnings, mutes, kicks, bans, or other punishments depending on the severity of the violation.`,
+            ),
+          );
+
+        await rulesChannel.send({
+          components: [rulesPanel],
+          flags: MessageFlags.IsComponentsV2,
+        });
+
+        await interaction.editReply(`Rules panel posted in <#${RULES_CHANNEL_ID}>.`);
+      } catch (error) {
+        console.error('Could not post the rules panel:', error);
+
+        await interaction.editReply(
+          'Could not post the rules panel. Check the bot permissions in the rules channel.'
+        );
+      }
+
+      return;
+    }
+
+    if (interaction.isChatInputCommand() && interaction.commandName === 'ticket-panel') {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        )
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can post the ticket panel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const staffRole = interaction.options.getRole('staff_role');
+
+      const panel = new ContainerBuilder()
+        .setAccentColor(BRAND_BLUE)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            '## 🔷 GLOW VANILLA  /  SUPPORT CENTER\nChoose the category that best matches your request. Our team will help as soon as possible.\n\n🔒 Tickets are private. Please open one ticket at a time.',
           ),
         );
 
-      await rulesChannel.send({
-        components: [rulesPanel],
+      for (const type of TICKET_TYPES) {
+        panel
+          .addSeparatorComponents(new SeparatorBuilder())
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(`**${type.emoji} ${type.title}**\n${type.description}`),
+          )
+          .addActionRowComponents(
+            new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId(`ticket:open:${type.id}:${staffRole?.id || 'none'}`)
+                .setLabel(type.buttonLabel)
+                .setEmoji(type.emoji)
+                .setStyle(ButtonStyle.Primary),
+            ),
+          );
+      }
+
+      panel.addSeparatorComponents(new SeparatorBuilder())
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent('*Glow Vanilla Community Support  •  Private tickets*'),
+        );
+
+      await interaction.channel.send({
+        components: [panel],
         flags: MessageFlags.IsComponentsV2,
       });
-      await interaction.editReply(`Rules panel posted in <#${RULES_CHANNEL_ID}>.`);
-    } catch (error) {
-      console.error('Could not post the rules panel:', error);
-      await interaction.editReply('Could not post the rules panel. Check the bot permissions in the rules channel.');
-    }
-    return;
-  }
 
-  if (interaction.isChatInputCommand() && interaction.commandName === 'ticket-panel') {
-    if (!interaction.inGuild() || (interaction.user.id !== BOT_OWNER_ID && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator))) {
-      await interaction.reply({ content: 'Only server administrators can post the ticket panel.', ephemeral: true });
+      await interaction.reply({
+        content: 'The ticket panel has been posted.',
+        ephemeral: true
+      });
+
       return;
     }
 
-    const staffRole = interaction.options.getRole('staff_role');
-    const panel = new ContainerBuilder()
-      .setAccentColor(BRAND_BLUE)
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          '## 🔷 FLOW LAUNCHER  /  SUPPORT CENTER\nChoose the category that best matches your request. Our team will help as soon as possible.\n\n🔒 Tickets are private. Please open one ticket at a time.',
-        ),
-      );
+    if (interaction.isButton() && interaction.inGuild()) {
+      const openMatch = /^ticket:open:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
 
-    for (const type of TICKET_TYPES) {
-      panel
-        .addSeparatorComponents(new SeparatorBuilder())
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(`**${type.emoji} ${type.title}**\n${type.description}`),
-        )
-        .addActionRowComponents(
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setCustomId(`ticket:open:${type.id}:${staffRole?.id || 'none'}`)
-              .setLabel(type.buttonLabel)
-              .setEmoji(type.emoji)
-              .setStyle(ButtonStyle.Primary),
-          ),
-        );
-    }
+      if (openMatch) {
+        const [, typeId, staffRoleId] = openMatch;
+        const ticketType = TICKET_TYPES.find(type => type.id === typeId);
 
-    panel.addSeparatorComponents(new SeparatorBuilder())
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('*Flow Launcher Community Support  •  Private tickets*'),
-      );
+        const problemInput = new TextInputBuilder()
+          .setCustomId('problem')
+          .setLabel(ticketType.questionLabel)
+          .setPlaceholder(ticketType.placeholder)
+          .setStyle(TextInputStyle.Paragraph)
+          .setMinLength(10)
+          .setMaxLength(1000)
+          .setRequired(true);
 
-    await interaction.channel.send({
-      components: [panel],
-      flags: MessageFlags.IsComponentsV2,
-    });
-    await interaction.reply({ content: 'The ticket panel has been posted.', ephemeral: true });
-    return;
-  }
+        const form = new ModalBuilder()
+          .setCustomId(`ticket:create:${typeId}:${staffRoleId}`)
+          .setTitle(ticketType.title)
+          .addComponents(new ActionRowBuilder().addComponents(problemInput));
 
-  if (interaction.isButton() && interaction.inGuild()) {
-    const openMatch = /^ticket:open:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
-    if (openMatch) {
-      const [, typeId, staffRoleId] = openMatch;
-      const ticketType = TICKET_TYPES.find(type => type.id === typeId);
-      const problemInput = new TextInputBuilder()
-        .setCustomId('problem')
-        .setLabel(ticketType.questionLabel)
-        .setPlaceholder(ticketType.placeholder)
-        .setStyle(TextInputStyle.Paragraph)
-        .setMinLength(10)
-        .setMaxLength(1000)
-        .setRequired(true);
-      const form = new ModalBuilder()
-        .setCustomId(`ticket:create:${typeId}:${staffRoleId}`)
-        .setTitle(ticketType.title)
-        .addComponents(new ActionRowBuilder().addComponents(problemInput));
-      await interaction.showModal(form);
-      return;
-    }
-  }
-
-  if (interaction.isModalSubmit() && interaction.inGuild()) {
-    const createMatch = /^ticket:create:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
-    if (createMatch) {
-      const [, typeId, staffRoleId] = createMatch;
-      const answer = interaction.fields.getTextInputValue('problem').trim();
-    const ticketType = TICKET_TYPES.find(type => type.id === typeId);
-    const lockKey = `${interaction.guildId}:${interaction.user.id}`;
-    if (creatingTickets.has(lockKey)) {
-      await interaction.reply({ content: 'Your ticket is being created. Please wait a moment.', ephemeral: true });
-      return;
-    }
-
-    creatingTickets.add(lockKey);
-    await interaction.deferReply({ ephemeral: true });
-    try {
-      const existing = interaction.guild.channels.cache.find(channel =>
-        channel.type === ChannelType.GuildText &&
-        (channel.topic === `ticket-owner:${interaction.user.id}` || channel.topic?.startsWith(`ticket-owner:${interaction.user.id}:`)),
-      );
-      if (existing) {
-        await interaction.editReply(`You already have an open ticket: ${existing}`);
+        await interaction.showModal(form);
         return;
       }
+    }
 
-      const ticketNumber = getNextTicketNumber(interaction.guild);
-      const ticketNumberLabel = String(ticketNumber).padStart(4, '0');
-      const permissionOverwrites = [
-        {
-          id: interaction.guild.roles.everyone.id,
-          deny: [PermissionFlagsBits.ViewChannel],
-        },
-        {
-          id: client.user.id,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.ReadMessageHistory,
-            PermissionFlagsBits.ManageChannels,
-          ],
-        },
-        {
-          id: interaction.user.id,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.ReadMessageHistory,
-            PermissionFlagsBits.AttachFiles,
-            PermissionFlagsBits.EmbedLinks,
-          ],
-        },
-      ];
-      if (staffRoleId !== 'none') {
-        permissionOverwrites.push({
-          id: staffRoleId,
-          allow: [
-            PermissionFlagsBits.ViewChannel,
-            PermissionFlagsBits.SendMessages,
-            PermissionFlagsBits.ReadMessageHistory,
-          ],
+    if (interaction.isModalSubmit() && interaction.inGuild()) {
+      const createMatch = /^ticket:create:(general|bug|media):(\d+|none)$/.exec(interaction.customId);
+
+      if (createMatch) {
+        const [, typeId, staffRoleId] = createMatch;
+        const answer = interaction.fields.getTextInputValue('problem').trim();
+        const ticketType = TICKET_TYPES.find(type => type.id === typeId);
+        const lockKey = `${interaction.guildId}:${interaction.user.id}`;
+
+        if (creatingTickets.has(lockKey)) {
+          await interaction.reply({
+            content: 'Your ticket is being created. Please wait a moment.',
+            ephemeral: true
+          });
+          return;
+        }
+
+        creatingTickets.add(lockKey);
+        await interaction.deferReply({ ephemeral: true });
+
+        try {
+          const existing = interaction.guild.channels.cache.find(channel =>
+            channel.type === ChannelType.GuildText &&
+            (
+              channel.topic === `ticket-owner:${interaction.user.id}` ||
+              channel.topic?.startsWith(`ticket-owner:${interaction.user.id}:`)
+            ),
+          );
+
+          if (existing) {
+            await interaction.editReply(`You already have an open ticket: ${existing}`);
+            return;
+          }
+
+          const ticketNumber = getNextTicketNumber(interaction.guild);
+          const ticketNumberLabel = String(ticketNumber).padStart(4, '0');
+
+          const permissionOverwrites = [
+            {
+              id: interaction.guild.roles.everyone.id,
+              deny: [PermissionFlagsBits.ViewChannel],
+            },
+            {
+              id: client.user.id,
+              allow: [
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.SendMessages,
+                PermissionFlagsBits.ReadMessageHistory,
+                PermissionFlagsBits.ManageChannels,
+              ],
+            },
+            {
+              id: interaction.user.id,
+              allow: [
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.SendMessages,
+                PermissionFlagsBits.ReadMessageHistory,
+                PermissionFlagsBits.AttachFiles,
+                PermissionFlagsBits.EmbedLinks,
+              ],
+            },
+          ];
+
+          if (staffRoleId !== 'none') {
+            permissionOverwrites.push({
+              id: staffRoleId,
+              allow: [
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.SendMessages,
+                PermissionFlagsBits.ReadMessageHistory,
+              ],
+            });
+          }
+
+          const ticket = await interaction.guild.channels.create({
+            name: `${ticketType.slug}-${ticketNumberLabel}`,
+            type: ChannelType.GuildText,
+            topic: `ticket-owner:${interaction.user.id}`,
+            parent: TICKET_CATEGORY_ID,
+            permissionOverwrites,
+            reason: `${ticketType.title} ticket opened by ${interaction.user.tag}`,
+          });
+
+          const claimButton = new ButtonBuilder()
+            .setCustomId(`ticket:claim:${typeId}:${interaction.user.id}:${staffRoleId}`)
+            .setLabel('Claim')
+            .setEmoji('🙋')
+            .setStyle(ButtonStyle.Success);
+
+          const closeButton = new ButtonBuilder()
+            .setCustomId(`ticket:close:${typeId}:${interaction.user.id}:${staffRoleId}`)
+            .setLabel('Close ticket')
+            .setEmoji('🔒')
+            .setStyle(ButtonStyle.Danger);
+
+          const welcome = createFlowEmbed(
+            `${ticketType.emoji} ${ticketType.title}`,
+            `**${ticketType.questionLabel}**\n${answer}`,
+          )
+            .addFields(
+              { name: 'Ticket', value: '`' + ticket.name + '`', inline: true },
+              { name: 'Opened by', value: interaction.user.toString(), inline: true },
+            )
+            .setFooter({ text: 'Keep all details in this private channel.' });
+
+          const openingMessage = await ticket.send({
+            content: `${interaction.user}${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
+            embeds: [welcome],
+            components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
+            allowedMentions: {
+              users: [interaction.user.id],
+              roles: staffRoleId === 'none' ? [] : [staffRoleId],
+            },
+          });
+
+          await ticket.setTopic(`ticket-owner:${interaction.user.id}:opening:${openingMessage.id}`);
+
+          const readyEmbed = createFlowEmbed(
+            'Your ticket is ready',
+            `${ticketType.title} has been opened. Use the button below to jump to your private ticket.`
+          );
+
+          await interaction.editReply({
+            embeds: [readyEmbed],
+            components: [
+              new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                  .setLabel('View ticket')
+                  .setEmoji('🎫')
+                  .setStyle(ButtonStyle.Link)
+                  .setURL('https://discord.com/channels/' + interaction.guildId + '/' + ticket.id),
+              ),
+            ],
+          });
+        } catch (error) {
+          console.error('Ticket creation failed:', error);
+
+          await interaction.editReply(
+            'Could not create your ticket. Please contact a server administrator.'
+          );
+        } finally {
+          creatingTickets.delete(lockKey);
+        }
+
+        return;
+      }
+    }
+
+    if (interaction.isButton()) {
+      const ratingMatch = /^ticket:rate:(\d+):(\d+):([1-5])$/.exec(interaction.customId);
+
+      if (ratingMatch) {
+        const [, ticketChannelId, ownerId, rating] = ratingMatch;
+
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({
+            content: 'This rating form belongs to another member.'
+          });
+          return;
+        }
+
+        if (submittedTicketRatings.has(ticketChannelId)) {
+          await interaction.reply({
+            content: 'A rating has already been submitted for this ticket.'
+          });
+          return;
+        }
+
+        submittedTicketRatings.add(ticketChannelId);
+
+        let ratingSaved = false;
+        let source;
+
+        try {
+          await interaction.deferUpdate();
+
+          source = interaction.message.embeds[0];
+          const fields = source?.fields || [];
+          const fieldValue = name =>
+            fields.find(field => field.name === name)?.value || 'Not available';
+
+          const ticketName = fieldValue('Ticket').replace(/`/g, '');
+          const request = fieldValue('Your request');
+
+          const logChannel = await client.channels.fetch(TICKET_RATINGS_CHANNEL_ID);
+
+          if (!logChannel?.isTextBased() || !logChannel.send) {
+            throw new Error('Configured ticket rating channel is unavailable or not text based.');
+          }
+
+          const ratingLog = createFlowEmbed(
+            '⭐ New support rating',
+            'A member has shared feedback about their support ticket.',
+          )
+            .addFields(
+              { name: 'Rating', value: rating + '/5  ' + '⭐'.repeat(Number(rating)), inline: true },
+              { name: 'Category', value: fieldValue('Category'), inline: true },
+              { name: 'Ticket request', value: request.slice(0, 1024), inline: false },
+              { name: 'Opened by', value: fieldValue('Opened by'), inline: true },
+              { name: 'Closed by', value: fieldValue('Closed by'), inline: true },
+            )
+            .setFooter({ text: ticketName + '  •  Ticket ID ' + ticketChannelId });
+
+          await logChannel.send({ embeds: [ratingLog] });
+          ratingSaved = true;
+
+          const thankYou = createFlowEmbed(
+            'Thank you for your feedback!',
+            'Your rating has been recorded and shared with the Glow Vanilla support team.',
+          ).setFooter({ text: 'We appreciate you helping us improve.' });
+
+          await interaction.message.edit({
+            embeds: [thankYou],
+            components: []
+          }).catch(error => {
+            console.error('Rating was saved, but the DM could not be updated:', error);
+          });
+        } catch (error) {
+          if (!ratingSaved) {
+            submittedTicketRatings.delete(ticketChannelId);
+
+            if (source) {
+              const retryCard = new EmbedBuilder(source.toJSON())
+                .setDescription('We could not save your rating. Please choose a score again in a moment.');
+
+              await interaction.message.edit({
+                embeds: [retryCard],
+                components: interaction.message.components,
+              }).catch(() => {});
+            }
+          }
+
+          console.error('Could not record ticket rating:', error);
+        }
+
+        return;
+      }
+    }
+
+    if (!interaction.isButton() || !interaction.inGuild()) return;
+
+    const claimMatch = /^ticket:claim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
+
+    if (claimMatch) {
+      const [, typeId, ownerId, staffRoleId] = claimMatch;
+      const isStaff = staffRoleId !== 'none' && interactionHasRole(interaction, staffRoleId);
+      const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+
+      if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
+        await interaction.reply({
+          content: 'Only ticket staff or administrators can claim this ticket.',
+          ephemeral: true
         });
-      }
-
-      const ticket = await interaction.guild.channels.create({
-        name: `${ticketType.slug}-${ticketNumberLabel}`,
-        type: ChannelType.GuildText,
-        topic: `ticket-owner:${interaction.user.id}`,
-        parent: TICKET_CATEGORY_ID,
-        permissionOverwrites,
-        reason: `${ticketType.title} ticket opened by ${interaction.user.tag}`,
-      });
-      const claimButton = new ButtonBuilder()
-        .setCustomId(`ticket:claim:${typeId}:${interaction.user.id}:${staffRoleId}`)
-        .setLabel('Claim')
-        .setEmoji('🙋')
-        .setStyle(ButtonStyle.Success);
-      const closeButton = new ButtonBuilder()
-        .setCustomId(`ticket:close:${typeId}:${interaction.user.id}:${staffRoleId}`)
-        .setLabel('Close ticket')
-        .setEmoji('🔒')
-        .setStyle(ButtonStyle.Danger);
-      const welcome = createFlowEmbed(
-        `${ticketType.emoji} ${ticketType.title}`,
-        `**${ticketType.questionLabel}**\n${answer}`,
-      )
-        .addFields(
-          { name: 'Ticket', value: '`' + ticket.name + '`', inline: true },
-          { name: 'Opened by', value: interaction.user.toString(), inline: true },
-        )
-        .setFooter({ text: 'Keep all details in this private channel.' });
-
-      const openingMessage = await ticket.send({
-        content: `${interaction.user}${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
-        embeds: [welcome],
-        components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
-        allowedMentions: {
-          users: [interaction.user.id],
-          roles: staffRoleId === 'none' ? [] : [staffRoleId],
-        },
-      });
-      await ticket.setTopic(`ticket-owner:${interaction.user.id}:opening:${openingMessage.id}`);
-      const readyEmbed = createFlowEmbed('Your ticket is ready', `${ticketType.title} has been opened. Use the button below to jump to your private ticket.`);
-      await interaction.editReply({
-        embeds: [readyEmbed],
-        components: [
-          new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-              .setLabel('View ticket')
-              .setEmoji('🎫')
-              .setStyle(ButtonStyle.Link)
-              .setURL('https://discord.com/channels/' + interaction.guildId + '/' + ticket.id),
-          ),
-        ],
-      });
-    } catch (error) {
-      console.error('Ticket creation failed:', error);
-      await interaction.editReply('Could not create your ticket. Please contact a server administrator.');
-    } finally {
-      creatingTickets.delete(lockKey);
-    }
-    return;
-    }
-  }
-
-  if (interaction.isButton()) {
-    const ratingMatch = /^ticket:rate:(\d+):(\d+):([1-5])$/.exec(interaction.customId);
-    if (ratingMatch) {
-      const [, ticketChannelId, ownerId, rating] = ratingMatch;
-      if (interaction.user.id !== ownerId) {
-        await interaction.reply({ content: 'This rating form belongs to another member.' });
-        return;
-      }
-      if (submittedTicketRatings.has(ticketChannelId)) {
-        await interaction.reply({ content: 'A rating has already been submitted for this ticket.' });
         return;
       }
 
-      submittedTicketRatings.add(ticketChannelId);
-      let ratingSaved = false;
-      let source;
+      const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(
+        interaction.channel?.topic || ''
+      );
+
+      if (!ticketTopic || ticketTopic[1] !== ownerId) {
+        await interaction.reply({
+          content: 'This ticket is already closed or is no longer valid.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (ticketTopic[2]) {
+        await interaction.reply({
+          content: 'This ticket has already been claimed.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (claimingTickets.has(interaction.channelId)) {
+        await interaction.reply({
+          content: 'Someone is already claiming this ticket.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      claimingTickets.add(interaction.channelId);
+
       try {
         await interaction.deferUpdate();
-        source = interaction.message.embeds[0];
-        const fields = source?.fields || [];
-        const fieldValue = name => fields.find(field => field.name === name)?.value || 'Not available';
-        const ticketName = fieldValue('Ticket').replace(/`/g, '');
-        const request = fieldValue('Your request');
-        const logChannel = await client.channels.fetch(TICKET_RATINGS_CHANNEL_ID);
-        if (!logChannel?.isTextBased() || !logChannel.send) {
-          throw new Error('Configured ticket rating channel is unavailable or not text based.');
+
+        if (staffRoleId !== 'none') {
+          await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+            ViewChannel: true,
+            ReadMessageHistory: true,
+            SendMessages: false,
+            AttachFiles: false,
+            EmbedLinks: false,
+          });
         }
 
-        const ratingLog = createFlowEmbed(
-          '⭐ New support rating',
-          'A member has shared feedback about their support ticket.',
-        )
-          .addFields(
-            { name: 'Rating', value: rating + '/5  ' + '⭐'.repeat(Number(rating)), inline: true },
-            { name: 'Category', value: fieldValue('Category'), inline: true },
-            { name: 'Ticket request', value: request.slice(0, 1024), inline: false },
-            { name: 'Opened by', value: fieldValue('Opened by'), inline: true },
-            { name: 'Closed by', value: fieldValue('Closed by'), inline: true },
-          )
-          .setFooter({ text: ticketName + '  •  Ticket ID ' + ticketChannelId });
-        await logChannel.send({ embeds: [ratingLog] });
-        ratingSaved = true;
+        await interaction.channel.permissionOverwrites.edit(interaction.user.id, {
+          ViewChannel: true,
+          ReadMessageHistory: true,
+          SendMessages: true,
+          AttachFiles: true,
+          EmbedLinks: true,
+        });
 
-        const thankYou = createFlowEmbed(
-          'Thank you for your feedback!',
-          'Your rating has been recorded and shared with the Flow Launcher support team.',
-        ).setFooter({ text: 'We appreciate you helping us improve.' });
-        await interaction.message.edit({ embeds: [thankYou], components: [] }).catch(error => {
-          console.error('Rating was saved, but the DM could not be updated:', error);
+        await interaction.channel.setTopic(
+          `ticket-owner:${ownerId}:claimed:${interaction.user.id}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`
+        );
+
+        const claimedButton = new ButtonBuilder()
+          .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel(`Claimed by ${interaction.user.username}`.slice(0, 80))
+          .setEmoji('✅')
+          .setStyle(ButtonStyle.Success)
+          .setDisabled(true);
+
+        const unclaimButton = new ButtonBuilder()
+          .setCustomId(`ticket:unclaim:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel('Unclaim')
+          .setEmoji('↩️')
+          .setStyle(ButtonStyle.Secondary);
+
+        const closeButton = new ButtonBuilder()
+          .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel('Close ticket')
+          .setEmoji('🔒')
+          .setStyle(ButtonStyle.Danger);
+
+        await interaction.message.edit({
+          content: `✅ **Ticket claimed**\nHandled by ${interaction.user}.`,
+          components: [new ActionRowBuilder().addComponents(claimedButton, unclaimButton, closeButton)],
+          allowedMentions: { users: [interaction.user.id] },
         });
       } catch (error) {
-        if (!ratingSaved) {
-          submittedTicketRatings.delete(ticketChannelId);
-          if (source) {
-            const retryCard = new EmbedBuilder(source.toJSON())
-              .setDescription('We could not save your rating. Please choose a score again in a moment.');
-            await interaction.message.edit({
-              embeds: [retryCard],
-              components: interaction.message.components,
-            }).catch(() => {});
-          }
+        console.error('Ticket claim failed:', error);
+
+        await interaction.followUp({
+          content: 'Could not claim this ticket.',
+          ephemeral: true
+        }).catch(() => {});
+      } finally {
+        claimingTickets.delete(interaction.channelId);
+      }
+
+      return;
+    }
+
+    const unclaimMatch = /^ticket:unclaim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
+
+    if (unclaimMatch) {
+      const [, typeId, ownerId, staffRoleId] = unclaimMatch;
+
+      const ticketTopic = /^ticket-owner:(\d+):claimed:(\d+)(?::opening:(\d+))?$/.exec(
+        interaction.channel?.topic || ''
+      );
+
+      if (!ticketTopic || ticketTopic[1] !== ownerId) {
+        await interaction.reply({
+          content: 'This ticket is not currently claimed.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const claimerId = ticketTopic[2];
+      const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+
+      if (
+        interaction.user.id !== claimerId &&
+        !isAdmin &&
+        interaction.user.id !== BOT_OWNER_ID
+      ) {
+        await interaction.reply({
+          content: 'Only the staff member who claimed this ticket or an administrator can unclaim it.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (claimingTickets.has(interaction.channelId)) {
+        await interaction.reply({
+          content: 'This ticket is already being updated.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      claimingTickets.add(interaction.channelId);
+
+      try {
+        await interaction.deferUpdate();
+
+        if (staffRoleId !== 'none') {
+          await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+            ViewChannel: true,
+            ReadMessageHistory: true,
+            SendMessages: true,
+            AttachFiles: true,
+            EmbedLinks: true,
+          });
         }
-        console.error('Could not record ticket rating:', error);
-      }
-      return;
-    }
-  }
 
-  if (!interaction.isButton() || !interaction.inGuild()) return;
+        if (claimerId !== ownerId) {
+          await interaction.channel.permissionOverwrites.delete(claimerId);
+        }
 
-  const claimMatch = /^ticket:claim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
-  if (claimMatch) {
-    const [, typeId, ownerId, staffRoleId] = claimMatch;
-    const isStaff = staffRoleId !== 'none' && interactionHasRole(interaction, staffRoleId);
-    const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-    if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
-      await interaction.reply({ content: 'Only ticket staff or administrators can claim this ticket.', ephemeral: true });
-      return;
-    }
+        await interaction.channel.setTopic(
+          `ticket-owner:${ownerId}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`
+        );
 
-    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
-    if (!ticketTopic || ticketTopic[1] !== ownerId) {
-      await interaction.reply({ content: 'This ticket is already closed or is no longer valid.', ephemeral: true });
-      return;
-    }
-    if (ticketTopic[2]) {
-      await interaction.reply({ content: 'This ticket has already been claimed.', ephemeral: true });
-      return;
-    }
-    if (claimingTickets.has(interaction.channelId)) {
-      await interaction.reply({ content: 'Someone is already claiming this ticket.', ephemeral: true });
-      return;
-    }
+        const claimButton = new ButtonBuilder()
+          .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel('Claim')
+          .setEmoji('🙋')
+          .setStyle(ButtonStyle.Success);
 
-    claimingTickets.add(interaction.channelId);
-    try {
-      await interaction.deferUpdate();
-      if (staffRoleId !== 'none') {
-        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: false,
-          AttachFiles: false,
-          EmbedLinks: false,
+        const closeButton = new ButtonBuilder()
+          .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel('Close ticket')
+          .setEmoji('🔒')
+          .setStyle(ButtonStyle.Danger);
+
+        await interaction.message.edit({
+          content: '↩️ **Ticket unclaimed**\nThe staff team can reply again.',
+          components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
+          allowedMentions: { parse: [] },
         });
+      } catch (error) {
+        console.error('Ticket unclaim failed:', error);
+
+        await interaction.followUp({
+          content: 'Could not unclaim this ticket.',
+          ephemeral: true
+        }).catch(() => {});
+      } finally {
+        claimingTickets.delete(interaction.channelId);
       }
-      await interaction.channel.permissionOverwrites.edit(interaction.user.id, {
-        ViewChannel: true,
-        ReadMessageHistory: true,
-        SendMessages: true,
-        AttachFiles: true,
-        EmbedLinks: true,
-      });
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}:claimed:${interaction.user.id}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`);
 
-      const claimedButton = new ButtonBuilder()
-        .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel(`Claimed by ${interaction.user.username}`.slice(0, 80))
-        .setEmoji('✅')
-        .setStyle(ButtonStyle.Success)
-        .setDisabled(true);
-      const unclaimButton = new ButtonBuilder()
-        .setCustomId(`ticket:unclaim:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel('Unclaim')
-        .setEmoji('↩️')
-        .setStyle(ButtonStyle.Secondary);
-      const closeButton = new ButtonBuilder()
-        .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel('Close ticket')
-        .setEmoji('🔒')
-        .setStyle(ButtonStyle.Danger);
-      await interaction.message.edit({
-        content: `✅ **Ticket claimed**\nHandled by ${interaction.user}.`,
-        components: [new ActionRowBuilder().addComponents(claimedButton, unclaimButton, closeButton)],
-        allowedMentions: { users: [interaction.user.id] },
-      });
-    } catch (error) {
-      console.error('Ticket claim failed:', error);
-      await interaction.followUp({ content: 'Could not claim this ticket.', ephemeral: true }).catch(() => {});
-    } finally {
-      claimingTickets.delete(interaction.channelId);
-    }
-    return;
-  }
-
-  const unclaimMatch = /^ticket:unclaim:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
-  if (unclaimMatch) {
-    const [, typeId, ownerId, staffRoleId] = unclaimMatch;
-    const ticketTopic = /^ticket-owner:(\d+):claimed:(\d+)(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
-    if (!ticketTopic || ticketTopic[1] !== ownerId) {
-      await interaction.reply({ content: 'This ticket is not currently claimed.', ephemeral: true });
       return;
     }
 
-    const claimerId = ticketTopic[2];
-    const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-    if (interaction.user.id !== claimerId && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
-      await interaction.reply({ content: 'Only the staff member who claimed this ticket or an administrator can unclaim it.', ephemeral: true });
-      return;
-    }
-    if (claimingTickets.has(interaction.channelId)) {
-      await interaction.reply({ content: 'This ticket is already being updated.', ephemeral: true });
-      return;
-    }
+    const closeMatch = /^ticket:close:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
 
-    claimingTickets.add(interaction.channelId);
-    try {
-      await interaction.deferUpdate();
-      if (staffRoleId !== 'none') {
-        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
-          ViewChannel: true,
-          ReadMessageHistory: true,
-          SendMessages: true,
-          AttachFiles: true,
-          EmbedLinks: true,
+    if (closeMatch) {
+      const [, typeId, ownerId, staffRoleId] = closeMatch;
+      let ticketChannel = interaction.channel;
+      let alreadyAcknowledged = false;
+
+      if (claimingTickets.has(interaction.channelId)) {
+        await interaction.deferUpdate();
+        alreadyAcknowledged = true;
+
+        while (claimingTickets.has(interaction.channelId)) {
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+
+        ticketChannel = await interaction.guild.channels.fetch(interaction.channelId).catch(() => null);
+      }
+
+      const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(
+        ticketChannel?.topic || ''
+      );
+
+      if (!ticketTopic || ticketTopic[1] !== ownerId) {
+        const message = 'This ticket is already closed or is no longer valid.';
+
+        if (alreadyAcknowledged) {
+          await interaction.followUp({ content: message, ephemeral: true });
+        } else {
+          await interaction.reply({ content: message, ephemeral: true });
+        }
+
+        return;
+      }
+
+      const claimerId = ticketTopic[2];
+      const ticketType = TICKET_TYPES.find(type => type.id === typeId);
+
+      claimingTickets.add(interaction.channelId);
+      let closedPanelMessage = null;
+
+      try {
+        if (!alreadyAcknowledged) await interaction.deferUpdate();
+
+        const deleteButton = new ButtonBuilder()
+          .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
+          .setLabel('Delete ticket')
+          .setEmoji('🗑️')
+          .setStyle(ButtonStyle.Danger);
+
+        const reopenButton = new ButtonBuilder()
+          .setCustomId('ticket:reopen:' + typeId + ':' + ownerId + ':' + staffRoleId)
+          .setLabel('Reopen ticket')
+          .setEmoji('🔓')
+          .setStyle(ButtonStyle.Primary);
+
+        const closingActions = [
+          {
+            label: 'lock ticket owner',
+            promise: ticketChannel.permissionOverwrites.edit(ownerId, {
+              ViewChannel: true,
+              ReadMessageHistory: true,
+              SendMessages: false,
+              AttachFiles: false,
+              EmbedLinks: false,
+            }),
+          },
+          {
+            label: 'rename ticket channel',
+            promise: ticketChannel.setName(
+              'closed-' + ticketChannel.name.replace(/^closed-/, '').slice(0, 93)
+            ),
+          },
+          {
+            label: 'mark ticket closed',
+            promise: ticketChannel.setTopic(
+              'ticket-closed:' + ownerId +
+              (claimerId ? ':claimed:' + claimerId : '') +
+              (ticketTopic[3] ? ':opening:' + ticketTopic[3] : '')
+            ),
+          },
+        ];
+
+        if (staffRoleId !== 'none') {
+          closingActions.push({
+            label: 'lock staff role',
+            promise: ticketChannel.permissionOverwrites.edit(staffRoleId, {
+              ViewChannel: true,
+              ReadMessageHistory: true,
+              SendMessages: false,
+              AttachFiles: false,
+              EmbedLinks: false,
+            }),
+          });
+        }
+
+        if (claimerId && claimerId !== ownerId) {
+          closingActions.push({
+            label: 'lock ticket claimer',
+            promise: ticketChannel.permissionOverwrites.edit(claimerId, {
+              ViewChannel: true,
+              ReadMessageHistory: true,
+              SendMessages: false,
+              AttachFiles: false,
+              EmbedLinks: false,
+            }),
+          });
+        }
+
+        const closeResults = await Promise.allSettled(
+          closingActions.map(action => action.promise)
+        );
+
+        const closeErrors = closeResults.flatMap((result, index) => {
+          if (result.status === 'fulfilled') return [];
+
+          console.error(
+            'Ticket close action failed (' + closingActions[index].label + '):',
+            result.reason
+          );
+
+          return [closingActions[index].label];
         });
-      }
-      if (claimerId !== ownerId) {
-        await interaction.channel.permissionOverwrites.delete(claimerId);
-      }
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`);
 
-      const claimButton = new ButtonBuilder()
-        .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel('Claim')
-        .setEmoji('🙋')
-        .setStyle(ButtonStyle.Success);
-      const closeButton = new ButtonBuilder()
-        .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel('Close ticket')
-        .setEmoji('🔒')
-        .setStyle(ButtonStyle.Danger);
-      await interaction.message.edit({
-        content: '↩️ **Ticket unclaimed**\nThe staff team can reply again.',
-        components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
-        allowedMentions: { parse: [] },
-      });
-    } catch (error) {
-      console.error('Ticket unclaim failed:', error);
-      await interaction.followUp({ content: 'Could not unclaim this ticket.', ephemeral: true }).catch(() => {});
-    } finally {
-      claimingTickets.delete(interaction.channelId);
-    }
-    return;
-  }
+        const closedPanel = createFlowEmbed(
+          '🔒 Ticket closed',
+          'This conversation is now locked. Choose an action below if you need to continue or remove the ticket.',
+        )
+          .addFields(
+            { name: 'Status', value: 'Closed by ' + interaction.user.toString(), inline: true },
+            { name: 'Next step', value: 'Reopen the ticket or permanently delete it.', inline: true },
+          )
+          .setFooter({ text: 'Ticket controls • Deletion requires confirmation' });
 
-  const closeMatch = /^ticket:close:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
-  if (closeMatch) {
-    const [, typeId, ownerId, staffRoleId] = closeMatch;
-    let ticketChannel = interaction.channel;
-    let alreadyAcknowledged = false;
+        if (closeErrors.length) {
+          closedPanel.addFields({
+            name: 'Notice',
+            value: 'Some channel settings could not be updated. An administrator should review this ticket.',
+            inline: false,
+          });
+        }
 
-    if (claimingTickets.has(interaction.channelId)) {
-      await interaction.deferUpdate();
-      alreadyAcknowledged = true;
-      while (claimingTickets.has(interaction.channelId)) {
-        await new Promise(resolve => setTimeout(resolve, 25));
+        closedPanelMessage = await ticketChannel.send({
+          embeds: [closedPanel],
+          components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
+        });
+
+        void sendTicketRatingRequest(
+          ticketChannel,
+          ownerId,
+          interaction.user,
+          ticketType,
+          ticketTopic[3]
+        ).catch(error => console.error('Could not send ticket rating DM:', error));
+      } catch (error) {
+        console.error('Ticket close failed:', error);
+
+        if (closedPanelMessage) {
+          await closedPanelMessage.edit({
+            content: 'Ticket close did not finish. Please contact a server administrator.',
+            components: [],
+          }).catch(() => {});
+        }
+
+        await interaction.followUp({
+          content: 'Could not close this ticket. Check the bot permissions and try again.',
+          ephemeral: true,
+        }).catch(() => {});
+      } finally {
+        claimingTickets.delete(interaction.channelId);
       }
-      ticketChannel = await interaction.guild.channels.fetch(interaction.channelId).catch(() => null);
-    }
 
-    const ticketTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(ticketChannel?.topic || '');
-    if (!ticketTopic || ticketTopic[1] !== ownerId) {
-      const message = 'This ticket is already closed or is no longer valid.';
-      if (alreadyAcknowledged) {
-        await interaction.followUp({ content: message, ephemeral: true });
-      } else {
-        await interaction.reply({ content: message, ephemeral: true });
-      }
       return;
     }
 
-    const claimerId = ticketTopic[2];
-    const ticketType = TICKET_TYPES.find(type => type.id === typeId);
-    claimingTickets.add(interaction.channelId);
-    let closedPanelMessage = null;
-    try {
-      if (!alreadyAcknowledged) await interaction.deferUpdate();
+    const deleteConfirmMatch = /^ticket:delete-confirm:(\d+):(\d+)$/.exec(interaction.customId);
 
-      const deleteButton = new ButtonBuilder()
-        .setCustomId('ticket:delete:' + ownerId + ':' + staffRoleId)
-        .setLabel('Delete ticket')
+    if (deleteConfirmMatch) {
+      const [, ownerId, confirmUserId] = deleteConfirmMatch;
+
+      if (interaction.user.id !== confirmUserId) {
+        await interaction.reply({
+          content: 'Only the person who requested deletion can confirm it.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (!isClosedTicketChannel(interaction.channel, ownerId)) {
+        await interaction.reply({
+          content: 'This ticket is no longer closed.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      await interaction.update({
+        content: 'Deleting this ticket channel…',
+        components: []
+      });
+
+      await interaction.channel.delete(
+        'Ticket deletion confirmed by ' + interaction.user.tag
+      ).catch(error => {
+        console.error('Ticket channel deletion failed:', error);
+      });
+
+      return;
+    }
+
+    const deleteCancelMatch = /^ticket:delete-cancel:(\d+)$/.exec(interaction.customId);
+
+    if (deleteCancelMatch) {
+      await interaction.update({
+        content: 'Ticket deletion cancelled.',
+        components: []
+      });
+      return;
+    }
+
+    const deleteMatch = /^ticket:delete:(\d+):(\d+|none)$/.exec(interaction.customId);
+
+    if (deleteMatch) {
+      const [, ownerId, staffRoleId] = deleteMatch;
+      const isStaff = staffRoleId !== 'none' && interactionHasRole(interaction, staffRoleId);
+      const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+
+      if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
+        await interaction.reply({
+          content: 'Only ticket staff or administrators can delete this channel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (!isClosedTicketChannel(interaction.channel, ownerId)) {
+        await interaction.reply({
+          content: 'Close this ticket before deleting its channel.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const confirmButton = new ButtonBuilder()
+        .setCustomId('ticket:delete-confirm:' + ownerId + ':' + interaction.user.id)
+        .setLabel('Confirm delete')
         .setEmoji('🗑️')
         .setStyle(ButtonStyle.Danger);
-      const reopenButton = new ButtonBuilder()
-        .setCustomId('ticket:reopen:' + typeId + ':' + ownerId + ':' + staffRoleId)
-        .setLabel('Reopen ticket')
-        .setEmoji('🔓')
-        .setStyle(ButtonStyle.Primary);
 
-      const closingActions = [
-        {
-          label: 'lock ticket owner',
-          promise: ticketChannel.permissionOverwrites.edit(ownerId, {
-            ViewChannel: true,
-            ReadMessageHistory: true,
-            SendMessages: false,
-            AttachFiles: false,
-            EmbedLinks: false,
-          }),
-        },
-        {
-          label: 'rename ticket channel',
-          promise: ticketChannel.setName('closed-' + ticketChannel.name.replace(/^closed-/, '').slice(0, 93)),
-        },
-        {
-          label: 'mark ticket closed',
-          promise: ticketChannel.setTopic('ticket-closed:' + ownerId + (claimerId ? ':claimed:' + claimerId : '') + (ticketTopic[3] ? ':opening:' + ticketTopic[3] : '')),
-        },
-      ];
-      if (staffRoleId !== 'none') {
-        closingActions.push({
-          label: 'lock staff role',
-          promise: ticketChannel.permissionOverwrites.edit(staffRoleId, {
-            ViewChannel: true,
-            ReadMessageHistory: true,
-            SendMessages: false,
-            AttachFiles: false,
-            EmbedLinks: false,
-          }),
-        });
-      }
-      if (claimerId && claimerId !== ownerId) {
-        closingActions.push({
-          label: 'lock ticket claimer',
-          promise: ticketChannel.permissionOverwrites.edit(claimerId, {
-            ViewChannel: true,
-            ReadMessageHistory: true,
-            SendMessages: false,
-            AttachFiles: false,
-            EmbedLinks: false,
-          }),
-        });
-      }
+      const cancelButton = new ButtonBuilder()
+        .setCustomId('ticket:delete-cancel:' + ownerId)
+        .setLabel('Cancel')
+        .setStyle(ButtonStyle.Secondary);
 
-      const closeResults = await Promise.allSettled(closingActions.map(action => action.promise));
-      const closeErrors = closeResults.flatMap((result, index) => {
-        if (result.status === 'fulfilled') return [];
-        console.error('Ticket close action failed (' + closingActions[index].label + '):', result.reason);
-        return [closingActions[index].label];
-      });
-
-      const closedPanel = createFlowEmbed(
-        '🔒 Ticket closed',
-        'This conversation is now locked. Choose an action below if you need to continue or remove the ticket.',
-      )
-        .addFields(
-          { name: 'Status', value: 'Closed by ' + interaction.user.toString(), inline: true },
-          { name: 'Next step', value: 'Reopen the ticket or permanently delete it.', inline: true },
-        )
-        .setFooter({ text: 'Ticket controls • Deletion requires confirmation' });
-      if (closeErrors.length) {
-        closedPanel.addFields({
-          name: 'Notice',
-          value: 'Some channel settings could not be updated. An administrator should review this ticket.',
-          inline: false,
-        });
-      }
-
-      closedPanelMessage = await ticketChannel.send({
-        embeds: [closedPanel],
-        components: [new ActionRowBuilder().addComponents(deleteButton, reopenButton)],
-      });
-      void sendTicketRatingRequest(ticketChannel, ownerId, interaction.user, ticketType, ticketTopic[3])
-        .catch(error => console.error('Could not send ticket rating DM:', error));
-    } catch (error) {
-      console.error('Ticket close failed:', error);
-      if (closedPanelMessage) {
-        await closedPanelMessage.edit({
-          content: 'Ticket close did not finish. Please contact a server administrator.',
-          components: [],
-        }).catch(() => {});
-      }
-      await interaction.followUp({
-        content: 'Could not close this ticket. Check the bot permissions and try again.',
+      await interaction.reply({
+        content: '⚠️ Permanently delete this ticket? This action cannot be undone.',
+        components: [new ActionRowBuilder().addComponents(confirmButton, cancelButton)],
         ephemeral: true,
-      }).catch(() => {});
-    } finally {
-      claimingTickets.delete(interaction.channelId);
-    }
-    return;
-  }
-
-  const deleteConfirmMatch = /^ticket:delete-confirm:(\d+):(\d+)$/.exec(interaction.customId);
-  if (deleteConfirmMatch) {
-    const [, ownerId, confirmUserId] = deleteConfirmMatch;
-    if (interaction.user.id !== confirmUserId) {
-      await interaction.reply({ content: 'Only the person who requested deletion can confirm it.', ephemeral: true });
-      return;
-    }
-    if (!isClosedTicketChannel(interaction.channel, ownerId)) {
-      await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
-      return;
-    }
-
-    await interaction.update({ content: 'Deleting this ticket channel…', components: [] });
-    await interaction.channel.delete('Ticket deletion confirmed by ' + interaction.user.tag).catch(error => {
-      console.error('Ticket channel deletion failed:', error);
-    });
-    return;
-  }
-
-  const deleteCancelMatch = /^ticket:delete-cancel:(\d+)$/.exec(interaction.customId);
-  if (deleteCancelMatch) {
-    await interaction.update({ content: 'Ticket deletion cancelled.', components: [] });
-    return;
-  }
-
-  const deleteMatch = /^ticket:delete:(\d+):(\d+|none)$/.exec(interaction.customId);
-  if (deleteMatch) {
-    const [, ownerId, staffRoleId] = deleteMatch;
-    const isStaff = staffRoleId !== 'none' && interactionHasRole(interaction, staffRoleId);
-    const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-    if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
-      await interaction.reply({ content: 'Only ticket staff or administrators can delete this channel.', ephemeral: true });
-      return;
-    }
-    if (!isClosedTicketChannel(interaction.channel, ownerId)) {
-      await interaction.reply({ content: 'Close this ticket before deleting its channel.', ephemeral: true });
-      return;
-    }
-
-    const confirmButton = new ButtonBuilder()
-      .setCustomId('ticket:delete-confirm:' + ownerId + ':' + interaction.user.id)
-      .setLabel('Confirm delete')
-      .setEmoji('🗑️')
-      .setStyle(ButtonStyle.Danger);
-    const cancelButton = new ButtonBuilder()
-      .setCustomId('ticket:delete-cancel:' + ownerId)
-      .setLabel('Cancel')
-      .setStyle(ButtonStyle.Secondary);
-    await interaction.reply({
-      content: '⚠️ Permanently delete this ticket? This action cannot be undone.',
-      components: [new ActionRowBuilder().addComponents(confirmButton, cancelButton)],
-      ephemeral: true,
-    });
-    return;
-  }
-
-  const reopenMatch = /^ticket:reopen:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
-  if (reopenMatch) {
-    const [, typeId, ownerId, staffRoleId] = reopenMatch;
-    const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
-    const openTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(interaction.channel?.topic || '');
-    if (!isClosedTicketChannel(interaction.channel, ownerId)) {
-      await interaction.reply({ content: 'This ticket is no longer closed.', ephemeral: true });
-      return;
-    }
-
-    const ticketType = TICKET_TYPES.find(type => type.id === typeId);
-    try {
-      await interaction.deferUpdate();
-      await interaction.channel.permissionOverwrites.edit(ownerId, {
-        ViewChannel: true,
-        ReadMessageHistory: true,
-        SendMessages: true,
-        AttachFiles: true,
-        EmbedLinks: true,
       });
-      if (staffRoleId !== 'none') {
-        await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+
+      return;
+    }
+
+    const reopenMatch = /^ticket:reopen:(general|bug|media):(\d+):(\d+|none)$/.exec(interaction.customId);
+
+    if (reopenMatch) {
+      const [, typeId, ownerId, staffRoleId] = reopenMatch;
+
+      const closedTopic = /^ticket-closed:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(
+        interaction.channel?.topic || ''
+      );
+
+      const openTopic = /^ticket-owner:(\d+)(?::claimed:(\d+))?(?::opening:(\d+))?$/.exec(
+        interaction.channel?.topic || ''
+      );
+
+      if (!isClosedTicketChannel(interaction.channel, ownerId)) {
+        await interaction.reply({
+          content: 'This ticket is no longer closed.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const ticketType = TICKET_TYPES.find(type => type.id === typeId);
+
+      try {
+        await interaction.deferUpdate();
+
+        await interaction.channel.permissionOverwrites.edit(ownerId, {
           ViewChannel: true,
           ReadMessageHistory: true,
           SendMessages: true,
           AttachFiles: true,
           EmbedLinks: true,
         });
+
+        if (staffRoleId !== 'none') {
+          await interaction.channel.permissionOverwrites.edit(staffRoleId, {
+            ViewChannel: true,
+            ReadMessageHistory: true,
+            SendMessages: true,
+            AttachFiles: true,
+            EmbedLinks: true,
+          });
+        }
+
+        const claimerId = closedTopic?.[2] || openTopic?.[2];
+        const openingMessageId = closedTopic?.[3] || openTopic?.[3];
+
+        if (claimerId && claimerId !== ownerId) {
+          await interaction.channel.permissionOverwrites.delete(claimerId).catch(() => {});
+        }
+
+        const suffix = interaction.channel.name.replace(/^closed-/, '');
+        const legacyNumberedName = /^(?:ticket-)?(\d+)-(general|bug|media)$/.exec(suffix);
+
+        const reopenedName = legacyNumberedName
+          ? legacyNumberedName[2] + '-' + legacyNumberedName[1]
+          : suffix;
+
+        await interaction.channel.setName(reopenedName.slice(0, 100));
+
+        await interaction.channel.setTopic(
+          `ticket-owner:${ownerId}${openingMessageId ? ':opening:' + openingMessageId : ''}`
+        );
+
+        const ticketMessages = await interaction.channel.messages.fetch({ limit: 100 });
+
+        const openingMessage = ticketMessages.find(message =>
+          message.author.id === client.user.id &&
+          message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
+        );
+
+        if (!openingMessage) {
+          throw new Error('Could not find the original ticket request message.');
+        }
+
+        const welcome = new EmbedBuilder(openingMessage.embeds[0].toJSON())
+          .setColor(BRAND_BLUE)
+          .setFooter({ text: 'Ticket reopened  •  Keep all details in this private channel.' })
+          .setTimestamp();
+
+        const claimButton = new ButtonBuilder()
+          .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel('Claim')
+          .setEmoji('🙋')
+          .setStyle(ButtonStyle.Success);
+
+        const closeButton = new ButtonBuilder()
+          .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
+          .setLabel('Close ticket')
+          .setEmoji('🔒')
+          .setStyle(ButtonStyle.Danger);
+
+        await openingMessage.edit({
+          content: `<@${ownerId}>${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
+          embeds: [welcome],
+          components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
+          allowedMentions: {
+            users: [ownerId],
+            roles: staffRoleId === 'none' ? [] : [staffRoleId]
+          },
+        });
+
+        await interaction.message.edit({
+          content: '🔓 **Ticket reopened**  •  The active controls are on the original ticket message.',
+          embeds: [],
+          components: [],
+        });
+      } catch (error) {
+        console.error('Ticket reopen failed:', error);
+
+        await interaction.followUp({
+          content: 'Could not reopen this ticket.',
+          ephemeral: true
+        }).catch(() => {});
       }
-      const claimerId = closedTopic?.[2] || openTopic?.[2];
-      const openingMessageId = closedTopic?.[3] || openTopic?.[3];
-      if (claimerId && claimerId !== ownerId) {
-        await interaction.channel.permissionOverwrites.delete(claimerId).catch(() => {});
-      }
 
-      const suffix = interaction.channel.name.replace(/^closed-/, '');
-      const legacyNumberedName = /^(?:ticket-)?(\d+)-(general|bug|media)$/.exec(suffix);
-      const reopenedName = legacyNumberedName
-        ? legacyNumberedName[2] + '-' + legacyNumberedName[1]
-        : suffix;
-      await interaction.channel.setName(reopenedName.slice(0, 100));
-      await interaction.channel.setTopic(`ticket-owner:${ownerId}${openingMessageId ? ':opening:' + openingMessageId : ''}`);
-
-      const ticketMessages = await interaction.channel.messages.fetch({ limit: 100 });
-      const openingMessage = ticketMessages.find(message =>
-        message.author.id === client.user.id &&
-        message.embeds.some(embed => embed.fields?.some(field => field.name === 'Opened by'))
-      );
-      if (!openingMessage) throw new Error('Could not find the original ticket request message.');
-
-      const welcome = new EmbedBuilder(openingMessage.embeds[0].toJSON())
-        .setColor(BRAND_BLUE)
-        .setFooter({ text: 'Ticket reopened  •  Keep all details in this private channel.' })
-        .setTimestamp();
-      const claimButton = new ButtonBuilder()
-        .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel('Claim')
-        .setEmoji('🙋')
-        .setStyle(ButtonStyle.Success);
-      const closeButton = new ButtonBuilder()
-        .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
-        .setLabel('Close ticket')
-        .setEmoji('🔒')
-        .setStyle(ButtonStyle.Danger);
-      await openingMessage.edit({
-        content: `<@${ownerId}>${staffRoleId !== 'none' ? ` <@&${staffRoleId}>` : ''}`,
-        embeds: [welcome],
-        components: [new ActionRowBuilder().addComponents(claimButton, closeButton)],
-        allowedMentions: { users: [ownerId], roles: staffRoleId === 'none' ? [] : [staffRoleId] },
-      });
-      await interaction.message.edit({
-        content: '🔓 **Ticket reopened**  •  The active controls are on the original ticket message.',
-        embeds: [],
-        components: [],
-      });
-    } catch (error) {
-      console.error('Ticket reopen failed:', error);
-      await interaction.followUp({ content: 'Could not reopen this ticket.', ephemeral: true }).catch(() => {});
+      return;
     }
-    return;
-  }
 
   } catch (error) {
     console.error('Interaction handler failed:', error);
+
     if (!interaction.isRepliable()) return;
-    const response = { content: 'Something went wrong while handling that interaction. Please try again.', ephemeral: true };
+
+    const response = {
+      content: 'Something went wrong while handling that interaction. Please try again.',
+      ephemeral: true
+    };
+
     if (interaction.deferred || interaction.replied) {
       await interaction.followUp(response).catch(() => {});
     } else {
