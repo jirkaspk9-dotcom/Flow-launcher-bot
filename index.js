@@ -56,6 +56,11 @@ const STAFF_APPLICATIONS_DEFAULT_CHANNEL_ID = '1583569703442317394';
 const STAFF_APPLICATIONS_DECISIONS_PATH = path.join(__dirname, 'data', 'staff-application-decisions.json');
 const applicationDrafts = new Map();
 
+// GIF permissions
+// Role, které přidáš přes /gif perms role, mohou posílat GIFy.
+const GIF_PERMS_PATH = path.join(__dirname, 'data', 'gif-perms.json');
+const GIF_HOSTS = ['tenor.com', 'giphy.com', 'klipy.com'];
+
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
 const HONEYPOT_CHANNEL_ID = '1573806151403835605';
@@ -125,6 +130,42 @@ const applicationCommand = new SlashCommandBuilder()
     return subcommand;
   });
 
+// Příkaz pro nastavení GIF oprávnění: /gif perms role, /gif perms list
+const gifCommand = new SlashCommandBuilder()
+  .setName('gif')
+  .setDescription('GIF permission settings')
+  .addSubcommandGroup(group =>
+    group
+      .setName('perms')
+      .setDescription('Manage which roles can send GIFs')
+      .addSubcommand(subcommand =>
+        subcommand
+          .setName('role')
+          .setDescription('Add or remove a role that can send GIFs')
+          .addRoleOption(option =>
+            option
+              .setName('role')
+              .setDescription('Role to add or remove')
+              .setRequired(true),
+          )
+          .addStringOption(option =>
+            option
+              .setName('action')
+              .setDescription('Add or remove the role (default: add)')
+              .addChoices(
+                { name: 'Add', value: 'add' },
+                { name: 'Remove', value: 'remove' },
+              )
+              .setRequired(false),
+          ),
+      )
+      .addSubcommand(subcommand =>
+        subcommand
+          .setName('list')
+          .setDescription('Show roles that can send GIFs'),
+      ),
+  );
+
 function readStaffApplications() {
   try {
     const data = JSON.parse(fs.readFileSync(STAFF_APPLICATIONS_PATH, 'utf8'));
@@ -171,6 +212,67 @@ function readStaffApplicationDecisions() {
 function writeStaffApplicationDecisions(data) {
   fs.mkdirSync(path.dirname(STAFF_APPLICATIONS_DECISIONS_PATH), { recursive: true });
   fs.writeFileSync(STAFF_APPLICATIONS_DECISIONS_PATH, JSON.stringify(data, null, 2));
+}
+
+// GIF oprávnění: uložené role podle serveru.
+function readGifPerms() {
+  try {
+    const data = JSON.parse(fs.readFileSync(GIF_PERMS_PATH, 'utf8'));
+
+    return data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {};
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.error('Could not read GIF permissions:', error);
+    }
+
+    return {};
+  }
+}
+
+function writeGifPerms(data) {
+  try {
+    fs.mkdirSync(path.dirname(GIF_PERMS_PATH), { recursive: true });
+    fs.writeFileSync(GIF_PERMS_PATH, JSON.stringify(data, null, 2));
+  } catch (error) {
+    console.error('Could not save GIF permissions:', error);
+    throw error;
+  }
+}
+
+function getGifRoleIds(guildIdToCheck) {
+  const roleIds = readGifPerms()[guildIdToCheck];
+  return Array.isArray(roleIds) ? roleIds : [];
+}
+
+function memberCanSendGifs(member) {
+  if (!member?.guild) return false;
+
+  const roleIds = getGifRoleIds(member.guild.id);
+  return roleIds.some(roleId => member.roles.cache.has(roleId));
+}
+
+// Pozná, jestli je odkaz GIF (Tenor, Giphy, Klipy nebo cokoliv končící na .gif).
+function isGifLink(rawLink) {
+  try {
+    const cleaned = rawLink.replace(/[)>\].,!?]+$/, '');
+    const url = new URL(/^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+
+    if (GIF_HOSTS.some(domain => host === domain || host.endsWith(`.${domain}`))) {
+      return true;
+    }
+
+    return url.pathname.toLowerCase().endsWith('.gif');
+  } catch {
+    return false;
+  }
+}
+
+function isGifAttachment(attachment) {
+  return attachment.contentType === 'image/gif' ||
+    (attachment.name || '').toLowerCase().endsWith('.gif');
 }
 
 function buildStaffApplicationPanel() {
@@ -978,14 +1080,17 @@ client.once(Events.ClientReady, async readyClient => {
       await rest.put(Routes.applicationCommands(clientId), { body: [] });
     }
 
+    // Příkazy "application" a "gif" jsou definované v tomto souboru,
+    // takže je z ./commands vyřadíme, aby se nezdvojily.
     const existingCommands = commands
-      .filter(command => command.toJSON().name !== 'application')
+      .filter(command => !['application', 'gif'].includes(command.toJSON().name))
       .map(command => command.toJSON());
 
     await rest.put(route, {
       body: [
         ...existingCommands,
         applicationCommand.toJSON(),
+        gifCommand.toJSON(),
       ],
     });
 
@@ -998,6 +1103,7 @@ client.once(Events.ClientReady, async readyClient => {
 });
 
 const LINK_PATTERN = /(?:https?:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b(?:\/\S*)?/i;
+const LINK_PATTERN_GLOBAL = new RegExp(LINK_PATTERN.source, 'gi');
 const EMAIL_PATTERN = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 
 client.on(Events.MessageCreate, async message => {
@@ -1118,18 +1224,33 @@ client.on(Events.MessageCreate, async message => {
     return;
   }
 
+  // Role s oprávněním na odkazy mohou posílat všechno (odkazy i GIFy).
   if (message.member?.roles.cache.has(LINK_ALLOWED_ROLE_ID)) return;
 
+  // Rozdělíme odkazy na GIFy a ostatní odkazy.
   const textWithoutEmails = message.content.replace(EMAIL_PATTERN, '');
-  if (!LINK_PATTERN.test(textWithoutEmails)) return;
+  const foundLinks = textWithoutEmails.match(LINK_PATTERN_GLOBAL) || [];
+  const otherLinks = foundLinks.filter(link => !isGifLink(link));
+  const hasGif =
+    foundLinks.length > otherLinks.length ||
+    message.attachments.some(isGifAttachment);
+
+  if (!otherLinks.length && !hasGif) return;
+
+  // Jen GIFy a autor má roli z /gif perms role: zpráva projde.
+  if (!otherLinks.length && memberCanSendGifs(message.member)) return;
+
+  const warningText = otherLinks.length
+    ? " Links aren't allowed here."
+    : " You don't have permission to send GIFs.";
 
   await message.delete().catch(error => {
-    console.error('Could not delete a link message:', error);
+    console.error('Could not delete a link or GIF message:', error);
   });
 
   try {
     const warning = await message.channel.send({
-      content: message.author.toString() + " Links aren't allowed here.",
+      content: message.author.toString() + warningText,
       allowedMentions: { users: [message.author.id] },
     });
 
@@ -1202,6 +1323,95 @@ client.on(Events.InteractionCreate, async interaction => {
         await interaction.editReply(
           'Could not set up staff applications. Check the bot permissions and try again.',
         );
+      }
+
+      return;
+    }
+
+    // GIF PERMISSIONS: /gif perms role, /gif perms list
+    if (interaction.isChatInputCommand() && interaction.commandName === 'gif') {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        )
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can manage GIF permissions.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      const group = interaction.options.getSubcommandGroup(false);
+      const subcommand = interaction.options.getSubcommand();
+
+      if (group === 'perms' && subcommand === 'role') {
+        const role = interaction.options.getRole('role', true);
+        const action = interaction.options.getString('action') || 'add';
+
+        const allPerms = readGifPerms();
+        const roleIds = Array.isArray(allPerms[interaction.guildId])
+          ? [...allPerms[interaction.guildId]]
+          : [];
+
+        const alreadyAdded = roleIds.includes(role.id);
+
+        if (action === 'add') {
+          if (alreadyAdded) {
+            await interaction.reply({
+              content: `${role} can already send GIFs.`,
+              allowedMentions: { parse: [] },
+              flags: MessageFlags.Ephemeral,
+            });
+            return;
+          }
+
+          roleIds.push(role.id);
+          allPerms[interaction.guildId] = roleIds;
+          writeGifPerms(allPerms);
+
+          await interaction.reply({
+            content: `✅ ${role} can now send GIFs.`,
+            allowedMentions: { parse: [] },
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+
+        if (!alreadyAdded) {
+          await interaction.reply({
+            content: `${role} does not have GIF permissions.`,
+            allowedMentions: { parse: [] },
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+
+        allPerms[interaction.guildId] = roleIds.filter(roleId => roleId !== role.id);
+        writeGifPerms(allPerms);
+
+        await interaction.reply({
+          content: `❌ ${role} can no longer send GIFs.`,
+          allowedMentions: { parse: [] },
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      if (group === 'perms' && subcommand === 'list') {
+        const roleIds = getGifRoleIds(interaction.guildId)
+          .filter(roleId => interaction.guild.roles.cache.has(roleId));
+
+        await interaction.reply({
+          content: roleIds.length
+            ? `Roles that can send GIFs:\n${roleIds.map(roleId => `• <@&${roleId}>`).join('\n')}`
+            : 'No roles have GIF permissions yet. Add one with `/gif perms role`.',
+          allowedMentions: { parse: [] },
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
       }
 
       return;
@@ -1439,6 +1649,11 @@ client.on(Events.InteractionCreate, async interaction => {
           {
             name: 'Moderation',
             value: '`/clear amount` Delete up to 99 recent messages\n`?delete <number>` Delete up to 99 messages',
+            inline: false
+          },
+          {
+            name: 'GIF permissions',
+            value: '`/gif perms role` Add or remove a role that can send GIFs\n`/gif perms list` Show roles that can send GIFs',
             inline: false
           },
           {
