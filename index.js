@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
@@ -58,6 +59,13 @@ const AUTO_ROLE_ID = '1566139769946247168';
 const BOT_OWNER_ID = '1512070602394177675';
 const BRAND_BLUE = 0x2563EB;
 const TICKET_CLOSED_RED = 0xED4245;
+
+// Tyto dva účty mají v Honeypotu úplnou výjimku.
+// Jejich zprávy se nesmažou a nedostanou ban.
+const HONEYPOT_ALLOWLIST = new Set([
+  '1234613537016643718',
+  '1512070602394177675',
+]);
 
 const BOT_INVITE_PERMISSIONS =
   PermissionFlagsBits.ManageChannels |
@@ -734,6 +742,13 @@ client.on(Events.MessageCreate, async message => {
   }
 
   if (message.channelId === HONEYPOT_CHANNEL_ID) {
+    // Výjimka: tyto dva účty nejsou Honeypotem nijak postihovány.
+    // Jejich zprávy zůstávají v kanálu a ban se neprovede.
+    if (HONEYPOT_ALLOWLIST.has(message.author.id)) {
+      console.log(`Honeypot exception: ${message.author.tag} (${message.author.id})`);
+      return;
+    }
+
     try {
       await message.delete().catch(() => {});
       await message.member?.ban({ reason: 'Sent a message in the honeypot channel.' });
