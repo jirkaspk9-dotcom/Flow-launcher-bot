@@ -53,6 +53,7 @@ const inviteUses = new Map();
 // Staff applications
 const STAFF_APPLICATIONS_PATH = path.join(__dirname, 'data', 'staff-applications.json');
 const STAFF_APPLICATIONS_DEFAULT_CHANNEL_ID = '1583569703442317394';
+const STAFF_APPLICATIONS_DECISIONS_PATH = path.join(__dirname, 'data', 'staff-application-decisions.json');
 const applicationDrafts = new Map();
 
 const TICKET_CATEGORY_ID = '1563684117890076722';
@@ -150,6 +151,28 @@ function writeStaffApplications(data) {
   }
 }
 
+// Ukládání rozhodnutí o přihláškách.
+function readStaffApplicationDecisions() {
+  try {
+    const data = JSON.parse(fs.readFileSync(STAFF_APPLICATIONS_DECISIONS_PATH, 'utf8'));
+
+    return data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {};
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.error('Could not read staff application decisions:', error);
+    }
+
+    return {};
+  }
+}
+
+function writeStaffApplicationDecisions(data) {
+  fs.mkdirSync(path.dirname(STAFF_APPLICATIONS_DECISIONS_PATH), { recursive: true });
+  fs.writeFileSync(STAFF_APPLICATIONS_DECISIONS_PATH, JSON.stringify(data, null, 2));
+}
+
 function buildStaffApplicationPanel() {
   const panel = createFlowEmbed(
     '📋 Staff Applications',
@@ -238,12 +261,160 @@ async function sendStaffApplication(guild, user, config, answers) {
     });
   }
 
+  const acceptButton = new ButtonBuilder()
+    .setCustomId(`staffapp:decision:accept:${user.id}`)
+    .setLabel('Accept')
+    .setEmoji('✅')
+    .setStyle(ButtonStyle.Success);
+
+  const declineButton = new ButtonBuilder()
+    .setCustomId(`staffapp:decision:decline:${user.id}`)
+    .setLabel('Decline')
+    .setEmoji('❌')
+    .setStyle(ButtonStyle.Danger);
+
   await targetChannel.send({
     content: `📋 New application from ${user}`,
     embeds: [application],
+    components: [
+      new ActionRowBuilder().addComponents(acceptButton, declineButton),
+    ],
     allowedMentions: {
       users: [user.id],
     },
+  });
+}
+
+// Zpracování Accept / Decline.
+async function handleStaffApplicationDecision(interaction, decision, applicantId) {
+  const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+  const isOwner = interaction.user.id === BOT_OWNER_ID;
+
+  if (!isAdmin && !isOwner) {
+    await interaction.reply({
+      content: 'Only server administrators can accept or decline staff applications.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const decisions = readStaffApplicationDecisions();
+  const existingDecision = decisions[interaction.message.id];
+
+  if (existingDecision) {
+    await interaction.reply({
+      content: `This application has already been ${existingDecision.decision}.`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const applicant = await client.users.fetch(applicantId).catch(() => null);
+
+  if (!applicant) {
+    await interaction.reply({
+      content: 'Could not find the applicant. The decision was not processed.',
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const decisionText = decision === 'accept' ? 'accepted' : 'declined';
+
+  // Zaznamenáme rozhodnutí, aby nemohlo dojít k opakovanému rozhodnutí.
+  decisions[interaction.message.id] = {
+    decision: decisionText,
+    applicantId,
+    moderatorId: interaction.user.id,
+    decidedAt: new Date().toISOString(),
+  };
+
+  writeStaffApplicationDecisions(decisions);
+
+  await interaction.deferUpdate();
+
+  let dmSent = false;
+
+  try {
+    if (decision === 'accept') {
+      const acceptedMessage = createFlowEmbed(
+        '🎉 Your Staff Application Has Been Accepted!',
+        [
+          'Congratulations!',
+          '',
+          'Your staff application for the **Glow Vanilla** staff team has been accepted.',
+          'Welcome to the team! We are happy to have you with us.',
+          '',
+          'A member of the management team will contact you with further information.',
+        ].join('\n'),
+      );
+
+      await applicant.send({ embeds: [acceptedMessage] });
+    } else {
+      const declinedMessage = createFlowEmbed(
+        'Staff Application Update',
+        [
+          'Thank you for taking the time to apply for the **Glow Vanilla** staff team.',
+          '',
+          'Unfortunately, your application has been declined.',
+          '',
+          '**You can apply again in 2 weeks!**',
+          '',
+          'We appreciate your interest and wish you the best of luck next time!',
+        ].join('\n'),
+      );
+
+      await applicant.send({ embeds: [declinedMessage] });
+    }
+
+    dmSent = true;
+  } catch (error) {
+    console.error(`Could not DM application decision to ${applicantId}:`, error);
+  }
+
+  const disabledButtons = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`staffapp:decision:accept:${applicantId}`)
+      .setLabel('Accept')
+      .setEmoji('✅')
+      .setStyle(ButtonStyle.Success)
+      .setDisabled(true),
+    new ButtonBuilder()
+      .setCustomId(`staffapp:decision:decline:${applicantId}`)
+      .setLabel('Decline')
+      .setEmoji('❌')
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(true),
+  );
+
+  const originalEmbed = interaction.message.embeds[0];
+  const updatedEmbed = originalEmbed
+    ? new EmbedBuilder(originalEmbed.toJSON())
+    : createFlowEmbed('Staff Application');
+
+  updatedEmbed
+    .setColor(decision === 'accept' ? 0x57F287 : 0xED4245)
+    .addFields({
+      name: 'Application decision',
+      value: decision === 'accept'
+        ? `✅ Accepted by ${interaction.user}`
+        : `❌ Declined by ${interaction.user}`,
+      inline: false,
+    })
+    .setFooter({
+      text: `Glow Vanilla Staff Applications  •  ${decisionText.toUpperCase()}`,
+    });
+
+  await interaction.message.edit({
+    embeds: [updatedEmbed],
+    components: [disabledButtons],
+  });
+
+  await interaction.followUp({
+    content: dmSent
+      ? `Application ${decisionText}. The applicant has received a DM.`
+      : `Application ${decisionText}, but I could not send the applicant a DM. They may have their DMs disabled.`,
+    flags: MessageFlags.Ephemeral,
   });
 }
 
@@ -798,7 +969,7 @@ client.once(Events.ClientReady, async readyClient => {
 
   const route = targetGuildId
     ? Routes.applicationGuildCommands(clientId, targetGuildId)
-    : Routes.applicationCommands(clientId);
+    : Routes.applicationCommands();
 
   try {
     const rest = new REST({ version: '10' }).setToken(token);
@@ -1034,6 +1205,23 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       return;
+    }
+
+    // ACCEPT / DECLINE APPLICATION
+    if (interaction.isButton() && interaction.inGuild()) {
+      const decisionMatch = /^staffapp:decision:(accept|decline):(\d+)$/.exec(interaction.customId);
+
+      if (decisionMatch) {
+        const [, decision, applicantId] = decisionMatch;
+
+        await handleStaffApplicationDecision(
+          interaction,
+          decision,
+          applicantId,
+        );
+
+        return;
+      }
     }
 
     // APPLY BUTTON
