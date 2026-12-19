@@ -73,6 +73,32 @@ const BOT_INVITE_PERMISSIONS =
 
 const BOT_INVITE_ALLOWLIST = new Set([BOT_OWNER_ID, '1234613537016643718']);
 
+// Bezpečné odpovídání na interakce.
+// Pokud už Discord token vypršel, chyba 50027 nebo 10062 se pouze zaloguje.
+async function safeReply(interaction, content) {
+  try {
+    if (!interaction.isRepliable()) return;
+
+    const response = {
+      content,
+      flags: MessageFlags.Ephemeral,
+    };
+
+    if (interaction.deferred || interaction.replied) {
+      await interaction.followUp(response);
+    } else {
+      await interaction.reply(response);
+    }
+  } catch (error) {
+    if (error.code === 50027 || error.code === 10062) {
+      console.warn('Interaction expired or token is invalid.');
+      return;
+    }
+
+    console.error('Failed to respond to interaction:', error);
+  }
+}
+
 function buildBotInviteUrl() {
   const inviteUrl = new URL('https://discord.com/oauth2/authorize');
   inviteUrl.searchParams.set('client_id', clientId);
@@ -737,7 +763,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (interaction.user.id !== BOT_OWNER_ID) {
         await interaction.reply({
           content: 'Only the bot owner can generate an invite link.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
@@ -752,7 +778,7 @@ client.on(Events.InteractionCreate, async interaction => {
               .setURL(buildBotInviteUrl()),
           ),
         ],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
 
       return;
@@ -787,13 +813,13 @@ client.on(Events.InteractionCreate, async interaction => {
         )
         .setFooter({ text: 'Need help? Open a General Support ticket.' });
 
-      await interaction.reply({ embeds: [help], ephemeral: true });
+      await interaction.reply({ embeds: [help], flags: MessageFlags.Ephemeral });
       return;
     }
 
     if (interaction.isChatInputCommand() && interaction.commandName === 'ping') {
       const startedAt = Date.now();
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
       const roundTrip = Date.now() - startedAt;
       const websocketPing = Number.isFinite(client.ws.ping)
@@ -815,7 +841,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!interaction.inGuild()) {
         await interaction.reply({
           content: 'This command can only be used in a server.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
@@ -836,7 +862,7 @@ client.on(Events.InteractionCreate, async interaction => {
       )
         .setFooter({ text: 'Server ID: ' + server.id });
 
-      await interaction.reply({ embeds: [info], ephemeral: true });
+      await interaction.reply({ embeds: [info], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -844,7 +870,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!interaction.inGuild()) {
         await interaction.reply({
           content: 'This command can only be used in a server.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
@@ -870,7 +896,7 @@ client.on(Events.InteractionCreate, async interaction => {
         )
         .setFooter({ text: 'User ID: ' + user.id });
 
-      await interaction.reply({ embeds: [info], ephemeral: true });
+      await interaction.reply({ embeds: [info], flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -884,7 +910,7 @@ client.on(Events.InteractionCreate, async interaction => {
       ) {
         await interaction.reply({
           content: 'You need the Manage Messages permission to use this command.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
@@ -892,7 +918,7 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!interaction.appPermissions?.has(PermissionFlagsBits.ManageMessages)) {
         await interaction.reply({
           content: 'I need the Manage Messages permission in this channel.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
@@ -902,12 +928,12 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!interaction.channel?.bulkDelete) {
         await interaction.reply({
           content: 'This command cannot clear messages in this channel.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
 
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
       try {
         const deleted = await interaction.channel.bulkDelete(amount, true);
@@ -939,12 +965,12 @@ client.on(Events.InteractionCreate, async interaction => {
       ) {
         await interaction.reply({
           content: 'Only server administrators can use this command.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
 
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
       try {
         if (interaction.commandName === 'backup') {
@@ -1010,12 +1036,12 @@ client.on(Events.InteractionCreate, async interaction => {
       ) {
         await interaction.reply({
           content: 'Only server administrators can post the honeypot panel.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
 
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
       try {
         const honeypotChannel = await client.channels.fetch(HONEYPOT_CHANNEL_ID);
@@ -1052,12 +1078,12 @@ client.on(Events.InteractionCreate, async interaction => {
       ) {
         await interaction.reply({
           content: 'Only server administrators can post the rules panel.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
 
-      await interaction.deferReply({ ephemeral: true });
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
       try {
         const rulesChannel = await client.channels.fetch(RULES_CHANNEL_ID);
@@ -1124,7 +1150,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       ) {
         await interaction.reply({
           content: 'Only server administrators can post the ticket panel.',
-          ephemeral: true
+          flags: MessageFlags.Ephemeral
         });
         return;
       }
@@ -1168,7 +1194,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
       await interaction.reply({
         content: 'The ticket panel has been posted.',
-        ephemeral: true
+        flags: MessageFlags.Ephemeral
       });
 
       return;
@@ -1212,13 +1238,13 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         if (creatingTickets.has(lockKey)) {
           await interaction.reply({
             content: 'Your ticket is being created. Please wait a moment.',
-            ephemeral: true
+            flags: MessageFlags.Ephemeral
           });
           return;
         }
 
         creatingTickets.add(lockKey);
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         try {
           const existing = interaction.guild.channels.cache.find(channel =>
@@ -1450,10 +1476,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
 
       if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
-        await interaction.reply({
-          content: 'Only ticket staff or administrators can claim this ticket.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'Only ticket staff or administrators can claim this ticket.');
         return;
       }
 
@@ -1463,26 +1486,17 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       );
 
       if (!ticketTopic || ticketTopic[1] !== ownerId) {
-        await interaction.reply({
-          content: 'This ticket is already closed or is no longer valid.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'This ticket is already closed or is no longer valid.');
         return;
       }
 
       if (ticketTopic[2]) {
-        await interaction.reply({
-          content: 'This ticket has already been claimed.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'This ticket has already been claimed.');
         return;
       }
 
       if (claimingTickets.has(interaction.channelId)) {
-        await interaction.reply({
-          content: 'This ticket is already being updated.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'This ticket is already being updated.');
         return;
       }
 
@@ -1530,11 +1544,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         });
       } catch (error) {
         console.error('Ticket claim failed:', error);
-
-        await interaction.followUp({
-          content: 'Could not claim this ticket.',
-          ephemeral: true
-        }).catch(() => {});
+        await safeReply(interaction, 'Could not claim this ticket.');
       } finally {
         claimingTickets.delete(interaction.channelId);
       }
@@ -1553,10 +1563,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       );
 
       if (!ticketTopic || ticketTopic[1] !== ownerId) {
-        await interaction.reply({
-          content: 'This ticket is not currently claimed.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'This ticket is not currently claimed.');
         return;
       }
 
@@ -1568,18 +1575,12 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         !isAdmin &&
         interaction.user.id !== BOT_OWNER_ID
       ) {
-        await interaction.reply({
-          content: 'Only the staff member who claimed this ticket or an administrator can unclaim it.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'Only the staff member who claimed this ticket or an administrator can unclaim it.');
         return;
       }
 
       if (claimingTickets.has(interaction.channelId)) {
-        await interaction.reply({
-          content: 'This ticket is already being updated.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'This ticket is already being updated.');
         return;
       }
 
@@ -1616,11 +1617,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         });
       } catch (error) {
         console.error('Ticket unclaim failed:', error);
-
-        await interaction.followUp({
-          content: 'Could not unclaim this ticket.',
-          ephemeral: true
-        }).catch(() => {});
+        await safeReply(interaction, 'Could not unclaim this ticket.');
       } finally {
         claimingTickets.delete(interaction.channelId);
       }
@@ -1649,17 +1646,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       }
 
       if (!ticketChannel) {
-        const response = {
-          content: 'This ticket channel no longer exists.',
-          ephemeral: true
-        };
-
-        if (alreadyAcknowledged) {
-          await interaction.followUp(response);
-        } else {
-          await interaction.reply(response);
-        }
-
+        await safeReply(interaction, 'This ticket channel no longer exists.');
         return;
       }
 
@@ -1668,26 +1655,13 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       );
 
       if (!ticketTopic || ticketTopic[1] !== ownerId) {
-        const response = {
-          content: 'This ticket is already closed or is no longer valid.',
-          ephemeral: true
-        };
-
-        if (alreadyAcknowledged) {
-          await interaction.followUp(response);
-        } else {
-          await interaction.reply(response);
-        }
-
+        await safeReply(interaction, 'This ticket is already closed or is no longer valid.');
         return;
       }
 
       if (claimingTickets.has(interaction.channelId)) {
         if (!alreadyAcknowledged) {
-          await interaction.reply({
-            content: 'This ticket is already being updated.',
-            ephemeral: true
-          });
+          await safeReply(interaction, 'This ticket is already being updated.');
         }
         return;
       }
@@ -1789,11 +1763,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
 
       } catch (error) {
         console.error('Ticket close failed:', error);
-
-        await interaction.followUp({
-          content: 'Could not close this ticket. Check the bot permissions and try again.',
-          ephemeral: true,
-        }).catch(() => {});
+        await safeReply(interaction, 'Could not close this ticket. Check the bot permissions and try again.');
       } finally {
         claimingTickets.delete(interaction.channelId);
       }
@@ -1809,18 +1779,12 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
       const isAdmin = interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
 
       if (!isStaff && !isAdmin && interaction.user.id !== BOT_OWNER_ID) {
-        await interaction.reply({
-          content: 'Only ticket staff or administrators can delete this channel.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'Only ticket staff or administrators can delete this channel.');
         return;
       }
 
       if (!isClosedTicketChannel(interaction.channel, ownerId)) {
-        await interaction.reply({
-          content: 'Close this ticket before deleting its channel.',
-          ephemeral: true
-        });
+        await safeReply(interaction, 'Close this ticket before deleting its channel.');
         return;
       }
 
@@ -1840,18 +1804,10 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
   } catch (error) {
     console.error('Interaction handler failed:', error);
 
-    if (!interaction.isRepliable()) return;
-
-    const response = {
-      content: 'Something went wrong while handling that interaction. Please try again.',
-      ephemeral: true
-    };
-
-    if (interaction.deferred || interaction.replied) {
-      await interaction.followUp(response).catch(() => {});
-    } else {
-      await interaction.reply(response).catch(() => {});
-    }
+    await safeReply(
+      interaction,
+      'Something went wrong while handling that interaction. Please try again.'
+    );
   }
 });
 
