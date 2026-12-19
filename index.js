@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,11 +21,14 @@ const {
   Routes,
   SeparatorBuilder,
   TextDisplayBuilder,
+  SlashCommandBuilder,
 } = require('discord.js');
+
 const commands = require('./commands');
 const { createServerBackup, buildServerFromBackup } = require('./server-backup');
 
 const { DISCORD_TOKEN: token, DISCORD_CLIENT_ID: clientId, DISCORD_GUILD_ID: guildId } = process.env;
+
 if (!token || !clientId) {
   throw new Error('Set DISCORD_TOKEN and DISCORD_CLIENT_ID in your environment.');
 }
@@ -47,6 +49,11 @@ const requestedTicketRatings = new Set();
 const submittedTicketRatings = new Set();
 const leavingGuilds = new Set();
 const inviteUses = new Map();
+
+// Staff applications
+const STAFF_APPLICATIONS_PATH = path.join(__dirname, 'data', 'staff-applications.json');
+const STAFF_APPLICATIONS_DEFAULT_CHANNEL_ID = '1583569703442317394';
+const applicationDrafts = new Map();
 
 const TICKET_CATEGORY_ID = '1563684117890076722';
 const RULES_CHANNEL_ID = '1563677775045468302';
@@ -80,6 +87,165 @@ const BOT_INVITE_PERMISSIONS =
   PermissionFlagsBits.ManageThreads;
 
 const BOT_INVITE_ALLOWLIST = new Set([BOT_OWNER_ID, '1234613537016643718']);
+
+// Příkaz pro nastavení staff applications.
+const applicationCommand = new SlashCommandBuilder()
+  .setName('application')
+  .setDescription('Staff application system')
+  .addSubcommand(subcommand => {
+    subcommand
+      .setName('setup')
+      .setDescription('Set up the staff application panel')
+      .addChannelOption(option =>
+        option
+          .setName('submissions_channel')
+          .setDescription('Channel where completed applications will be sent')
+          .addChannelTypes(ChannelType.GuildText)
+          .setRequired(true),
+      )
+      .addStringOption(option =>
+        option
+          .setName('question_1')
+          .setDescription('First application question')
+          .setMaxLength(100)
+          .setRequired(true),
+      );
+
+    for (let i = 2; i <= 8; i++) {
+      subcommand.addStringOption(option =>
+        option
+          .setName(`question_${i}`)
+          .setDescription(`Application question ${i}`)
+          .setMaxLength(100)
+          .setRequired(false),
+      );
+    }
+
+    return subcommand;
+  });
+
+function readStaffApplications() {
+  try {
+    const data = JSON.parse(fs.readFileSync(STAFF_APPLICATIONS_PATH, 'utf8'));
+
+    return data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : {};
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.error('Could not read staff applications config:', error);
+    }
+
+    return {};
+  }
+}
+
+function writeStaffApplications(data) {
+  try {
+    fs.mkdirSync(path.dirname(STAFF_APPLICATIONS_PATH), { recursive: true });
+    fs.writeFileSync(STAFF_APPLICATIONS_PATH, JSON.stringify(data, null, 2));
+  } catch (error) {
+    console.error('Could not save staff applications config:', error);
+    throw error;
+  }
+}
+
+function buildStaffApplicationPanel() {
+  const panel = createFlowEmbed(
+    '📋 Staff Applications',
+    [
+      'Interested in joining the Glow Vanilla staff team?',
+      '',
+      '**Requirements:**',
+      '• 14 years or older',
+      '• Mature and professional',
+      '• Be able to work 30 hours per week',
+      '',
+      'If you meet these requirements, click the button below to apply.',
+    ].join('\n'),
+  )
+    .setFooter({ text: 'Glow Vanilla Staff Team  •  Applications' });
+
+  const applyButton = new ButtonBuilder()
+    .setCustomId('staffapp:apply')
+    .setLabel('Apply')
+    .setEmoji('📝')
+    .setStyle(ButtonStyle.Primary);
+
+  return {
+    embeds: [panel],
+    components: [
+      new ActionRowBuilder().addComponents(applyButton),
+    ],
+  };
+}
+
+function buildStaffApplicationModal(config, startIndex, part) {
+  const modal = new ModalBuilder()
+    .setCustomId(`staffapp:submit:${part}`)
+    .setTitle(part === 1 ? 'Staff Application' : 'Staff Application - Part 2');
+
+  const questions = config.questions.slice(startIndex, startIndex + 4);
+
+  for (let i = 0; i < questions.length; i++) {
+    const questionNumber = startIndex + i + 1;
+
+    const input = new TextInputBuilder()
+      .setCustomId(`answer_${questionNumber}`)
+      .setLabel(`Question ${questionNumber}`)
+      .setPlaceholder(questions[i].slice(0, 100))
+      .setStyle(TextInputStyle.Paragraph)
+      .setMinLength(1)
+      .setMaxLength(1000)
+      .setRequired(true);
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(input),
+    );
+  }
+
+  return modal;
+}
+
+async function sendStaffApplication(guild, user, config, answers) {
+  const targetChannel = await guild.channels
+    .fetch(config.submissionsChannelId)
+    .catch(() => null);
+
+  if (!targetChannel?.isTextBased() || !targetChannel.send) {
+    throw new Error('The configured application submissions channel is unavailable.');
+  }
+
+  const application = createFlowEmbed(
+    '📨 New Staff Application',
+    `A new staff application has been submitted by ${user}.`,
+  )
+    .setThumbnail(user.displayAvatarURL({ size: 256 }))
+    .addFields(
+      {
+        name: 'Applicant',
+        value: `${user.tag}\n${user.id}`,
+        inline: false,
+      },
+    )
+    .setFooter({ text: 'Glow Vanilla Staff Applications' });
+
+  for (let i = 0; i < config.questions.length; i++) {
+    application.addFields({
+      name: `${i + 1}. ${config.questions[i]}`.slice(0, 256),
+      value: (answers[i] || 'No answer').slice(0, 1024),
+      inline: false,
+    });
+  }
+
+  await targetChannel.send({
+    content: `📋 New application from ${user}`,
+    embeds: [application],
+    allowedMentions: {
+      users: [user.id],
+    },
+  });
+}
 
 // Bezpečné odpovídání na interakce.
 async function safeReply(interaction, content) {
@@ -641,8 +807,15 @@ client.once(Events.ClientReady, async readyClient => {
       await rest.put(Routes.applicationCommands(clientId), { body: [] });
     }
 
+    const existingCommands = commands
+      .filter(command => command.toJSON().name !== 'application')
+      .map(command => command.toJSON());
+
     await rest.put(route, {
-      body: commands.map(command => command.toJSON()),
+      body: [
+        ...existingCommands,
+        applicationCommand.toJSON(),
+      ],
     });
 
     console.log(targetGuildId
@@ -798,6 +971,242 @@ client.on(Events.MessageCreate, async message => {
 
 client.on(Events.InteractionCreate, async interaction => {
   try {
+    // APPLICATION SETUP
+    if (
+      interaction.isChatInputCommand() &&
+      interaction.commandName === 'application' &&
+      interaction.options.getSubcommand() === 'setup'
+    ) {
+      if (
+        !interaction.inGuild() ||
+        (
+          interaction.user.id !== BOT_OWNER_ID &&
+          !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        )
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can set up staff applications.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      const submissionsChannel = interaction.options.getChannel('submissions_channel', true);
+
+      const questions = [];
+
+      for (let i = 1; i <= 8; i++) {
+        const question = interaction.options.getString(`question_${i}`);
+        if (question?.trim()) questions.push(question.trim());
+      }
+
+      if (!questions.length) {
+        await interaction.reply({
+          content: 'You must provide at least one application question.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+      try {
+        const config = {
+          submissionsChannelId: submissionsChannel.id,
+          questions,
+        };
+
+        const allConfigs = readStaffApplications();
+        allConfigs[interaction.guildId] = config;
+        writeStaffApplications(allConfigs);
+
+        await interaction.channel.send(buildStaffApplicationPanel());
+
+        await interaction.editReply(
+          `Staff application panel has been posted in this channel.\nCompleted applications will be sent to ${submissionsChannel}.\nConfigured questions: ${questions.length}.`,
+        );
+      } catch (error) {
+        console.error('Staff application setup failed:', error);
+
+        await interaction.editReply(
+          'Could not set up staff applications. Check the bot permissions and try again.',
+        );
+      }
+
+      return;
+    }
+
+    // APPLY BUTTON
+    if (
+      interaction.isButton() &&
+      interaction.customId === 'staffapp:apply' &&
+      interaction.inGuild()
+    ) {
+      const allConfigs = readStaffApplications();
+      const config = allConfigs[interaction.guildId];
+
+      if (!config || !Array.isArray(config.questions) || !config.questions.length) {
+        await interaction.reply({
+          content: 'Staff applications have not been configured yet.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      await interaction.showModal(
+        buildStaffApplicationModal(config, 0, 1),
+      );
+
+      return;
+    }
+
+    // FIRST PART OF APPLICATION
+    if (
+      interaction.isModalSubmit() &&
+      interaction.customId === 'staffapp:submit:1' &&
+      interaction.inGuild()
+    ) {
+      const allConfigs = readStaffApplications();
+      const config = allConfigs[interaction.guildId];
+
+      if (!config || !Array.isArray(config.questions)) {
+        await interaction.reply({
+          content: 'The application form is no longer configured. Please contact staff.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      const answers = [];
+
+      for (let i = 0; i < Math.min(4, config.questions.length); i++) {
+        answers.push(interaction.fields.getTextInputValue(`answer_${i + 1}`).trim());
+      }
+
+      if (config.questions.length <= 4) {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+        try {
+          await sendStaffApplication(
+            interaction.guild,
+            interaction.user,
+            config,
+            answers,
+          );
+
+          await interaction.editReply(
+            '✅ Your staff application has been submitted successfully. Thank you!',
+          );
+        } catch (error) {
+          console.error('Could not submit staff application:', error);
+
+          await interaction.editReply(
+            'Could not submit your application. Please contact a server administrator.',
+          );
+        }
+
+        return;
+      }
+
+      const draftKey = `${interaction.guildId}:${interaction.user.id}`;
+
+      applicationDrafts.set(draftKey, {
+        config,
+        answers,
+      });
+
+      await interaction.reply({
+        content: 'Your first answers have been saved. Click Continue to answer the remaining questions.',
+        components: [
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId('staffapp:continue')
+              .setLabel('Continue')
+              .setEmoji('➡️')
+              .setStyle(ButtonStyle.Primary),
+          ),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+
+      return;
+    }
+
+    // CONTINUE APPLICATION
+    if (
+      interaction.isButton() &&
+      interaction.customId === 'staffapp:continue' &&
+      interaction.inGuild()
+    ) {
+      const draftKey = `${interaction.guildId}:${interaction.user.id}`;
+      const draft = applicationDrafts.get(draftKey);
+
+      if (!draft) {
+        await interaction.reply({
+          content: 'Your application session has expired. Please start again.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      await interaction.showModal(
+        buildStaffApplicationModal(draft.config, 4, 2),
+      );
+
+      return;
+    }
+
+    // SECOND PART OF APPLICATION
+    if (
+      interaction.isModalSubmit() &&
+      interaction.customId === 'staffapp:submit:2' &&
+      interaction.inGuild()
+    ) {
+      const draftKey = `${interaction.guildId}:${interaction.user.id}`;
+      const draft = applicationDrafts.get(draftKey);
+
+      if (!draft) {
+        await interaction.reply({
+          content: 'Your application session has expired. Please start again.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      const answers = [...draft.answers];
+
+      for (let i = 4; i < draft.config.questions.length; i++) {
+        answers.push(
+          interaction.fields.getTextInputValue(`answer_${i + 1}`).trim(),
+        );
+      }
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+      try {
+        await sendStaffApplication(
+          interaction.guild,
+          interaction.user,
+          draft.config,
+          answers,
+        );
+
+        applicationDrafts.delete(draftKey);
+
+        await interaction.editReply(
+          '✅ Your staff application has been submitted successfully. Thank you!',
+        );
+      } catch (error) {
+        console.error('Could not submit staff application:', error);
+
+        await interaction.editReply(
+          'Could not submit your application. Please contact a server administrator.',
+        );
+      }
+
+      return;
+    }
+
     if (interaction.isChatInputCommand() && interaction.commandName === 'add') {
       if (interaction.user.id !== BOT_OWNER_ID) {
         await interaction.reply({
@@ -847,6 +1256,11 @@ client.on(Events.InteractionCreate, async interaction => {
           {
             name: 'Owner tools',
             value: '`/backup` Save the server layout\n`/build` Restore the saved layout\n`/add` Get the bot invite button',
+            inline: false
+          },
+          {
+            name: 'Staff applications',
+            value: '`/application setup` Set up the application panel',
             inline: false
           },
         )
