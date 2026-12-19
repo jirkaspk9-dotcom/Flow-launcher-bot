@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 const fs = require('node:fs');
 const path = require('node:path');
@@ -1619,22 +1618,28 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
         }
 
         try {
+          // Obnoví oprávnění staff role do původního stavu.
           if (staffRoleId !== 'none') {
             await ticketChannel.permissionOverwrites.edit(staffRoleId, {
               ViewChannel: true,
               ReadMessageHistory: true,
               SendMessages: true,
-              AttachFiles: true,
-              EmbedLinks: true,
+              AttachFiles: null,
+              EmbedLinks: null,
             });
           }
 
+          // Odstraní individuální oprávnění claimujícího,
+          // ale pouze pokud jeho overwrite skutečně existuje.
           if (claimerId !== ownerId) {
-            await ticketChannel.permissionOverwrites.delete(claimerId).catch(error => {
-              if (![10003, 10004].includes(error.code)) throw error;
-            });
+            const claimerOverwrite = ticketChannel.permissionOverwrites.cache.get(claimerId);
+
+            if (claimerOverwrite) {
+              await ticketChannel.permissionOverwrites.delete(claimerId);
+            }
           }
 
+          // Topic se změní až po úspěšném obnovení oprávnění.
           await ticketChannel.setTopic(
             `ticket-owner:${ownerId}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`
           );
@@ -1647,7 +1652,7 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           });
         } catch (error) {
           console.error('Ticket unclaim failed:', error);
-          await safeReply(interaction, 'Could not unclaim this ticket.');
+          await safeReply(interaction, 'Could not unclaim this ticket. Check the bot permissions and try again.');
         }
       });
 
