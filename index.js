@@ -18,6 +18,7 @@ const {
   TextInputBuilder,
   TextInputStyle,
   REST,
+  RoleSelectMenuBuilder,
   Routes,
   SeparatorBuilder,
   TextDisplayBuilder,
@@ -141,23 +142,7 @@ const gifCommand = new SlashCommandBuilder()
       .addSubcommand(subcommand =>
         subcommand
           .setName('role')
-          .setDescription('Add or remove a role that can send GIFs')
-          .addRoleOption(option =>
-            option
-              .setName('role')
-              .setDescription('Role to add or remove')
-              .setRequired(true),
-          )
-          .addStringOption(option =>
-            option
-              .setName('action')
-              .setDescription('Add or remove the role (default: add)')
-              .addChoices(
-                { name: 'Add', value: 'add' },
-                { name: 'Remove', value: 'remove' },
-              )
-              .setRequired(false),
-          ),
+          .setDescription('Choose which roles can send GIFs'),
       )
       .addSubcommand(subcommand =>
         subcommand
@@ -244,6 +229,18 @@ function writeGifPerms(data) {
 function getGifRoleIds(guildIdToCheck) {
   const roleIds = readGifPerms()[guildIdToCheck];
   return Array.isArray(roleIds) ? roleIds : [];
+}
+
+function buildGifRoleMenu(selectedRoleIds) {
+  const menu = new RoleSelectMenuBuilder()
+    .setCustomId('gif:roles')
+    .setPlaceholder('Select roles that can send GIFs')
+    .setMinValues(0)
+    .setMaxValues(25);
+
+  if (selectedRoleIds.length) menu.setDefaultRoles(...selectedRoleIds);
+
+  return new ActionRowBuilder().addComponents(menu);
 }
 
 function memberCanSendGifs(member) {
@@ -1348,53 +1345,13 @@ client.on(Events.InteractionCreate, async interaction => {
       const subcommand = interaction.options.getSubcommand();
 
       if (group === 'perms' && subcommand === 'role') {
-        const role = interaction.options.getRole('role', true);
-        const action = interaction.options.getString('action') || 'add';
-
-        const allPerms = readGifPerms();
-        const roleIds = Array.isArray(allPerms[interaction.guildId])
-          ? [...allPerms[interaction.guildId]]
-          : [];
-
-        const alreadyAdded = roleIds.includes(role.id);
-
-        if (action === 'add') {
-          if (alreadyAdded) {
-            await interaction.reply({
-              content: `${role} can already send GIFs.`,
-              allowedMentions: { parse: [] },
-              flags: MessageFlags.Ephemeral,
-            });
-            return;
-          }
-
-          roleIds.push(role.id);
-          allPerms[interaction.guildId] = roleIds;
-          writeGifPerms(allPerms);
-
-          await interaction.reply({
-            content: `✅ ${role} can now send GIFs.`,
-            allowedMentions: { parse: [] },
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
-
-        if (!alreadyAdded) {
-          await interaction.reply({
-            content: `${role} does not have GIF permissions.`,
-            allowedMentions: { parse: [] },
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
-
-        allPerms[interaction.guildId] = roleIds.filter(roleId => roleId !== role.id);
-        writeGifPerms(allPerms);
+        const currentRoleIds = getGifRoleIds(interaction.guildId)
+          .filter(roleId => interaction.guild.roles.cache.has(roleId))
+          .slice(0, 25);
 
         await interaction.reply({
-          content: `❌ ${role} can no longer send GIFs.`,
-          allowedMentions: { parse: [] },
+          content: 'Select all roles that can send GIFs. Deselect a role to remove it.',
+          components: [buildGifRoleMenu(currentRoleIds)],
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -1413,6 +1370,40 @@ client.on(Events.InteractionCreate, async interaction => {
         });
         return;
       }
+
+      return;
+    }
+
+    // GIF ROLE MENU
+    if (
+      interaction.isRoleSelectMenu() &&
+      interaction.customId === 'gif:roles' &&
+      interaction.inGuild()
+    ) {
+      if (
+        interaction.user.id !== BOT_OWNER_ID &&
+        !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+      ) {
+        await interaction.reply({
+          content: 'Only server administrators can manage GIF permissions.',
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+
+      const selectedRoleIds = [...interaction.values];
+
+      const allPerms = readGifPerms();
+      allPerms[interaction.guildId] = selectedRoleIds;
+      writeGifPerms(allPerms);
+
+      await interaction.update({
+        content: selectedRoleIds.length
+          ? `✅ Saved. These roles can send GIFs:\n${selectedRoleIds.map(roleId => `• <@&${roleId}>`).join('\n')}`
+          : '✅ Saved. No roles have GIF permissions now.',
+        components: [buildGifRoleMenu(selectedRoleIds)],
+        allowedMentions: { parse: [] },
+      });
 
       return;
     }
@@ -1653,7 +1644,7 @@ client.on(Events.InteractionCreate, async interaction => {
           },
           {
             name: 'GIF permissions',
-            value: '`/gif perms role` Add or remove a role that can send GIFs\n`/gif perms list` Show roles that can send GIFs',
+            value: '`/gif perms role` Choose which roles can send GIFs\n`/gif perms list` Show roles that can send GIFs',
             inline: false
           },
           {
