@@ -1513,33 +1513,20 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           `ticket-owner:${ownerId}:claimed:${interaction.user.id}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`
         );
 
-        const claimedButton = new ButtonBuilder()
-          .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
-          .setLabel(`Claimed by ${interaction.user.username}`.slice(0, 80))
-          .setEmoji('✅')
-          .setStyle(ButtonStyle.Success)
-          .setDisabled(true);
-
         const unclaimButton = new ButtonBuilder()
           .setCustomId(`ticket:unclaim:${typeId}:${ownerId}:${staffRoleId}`)
           .setLabel('Unclaim')
           .setEmoji('↩️')
           .setStyle(ButtonStyle.Secondary);
 
-        const closeButton = new ButtonBuilder()
-          .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
-          .setLabel('Close ticket')
-          .setEmoji('🔒')
-          .setStyle(ButtonStyle.Danger);
-
-        await interaction.message.edit({
+        await ticketChannel.send({
+          content: `✅ This ticket was claimed by ${interaction.user}.`,
           components: [
-            new ActionRowBuilder().addComponents(
-              claimedButton,
-              unclaimButton,
-              closeButton
-            )
+            new ActionRowBuilder().addComponents(unclaimButton)
           ],
+          allowedMentions: {
+            users: [interaction.user.id],
+          },
         });
       } catch (error) {
         console.error('Ticket claim failed:', error);
@@ -1621,25 +1608,11 @@ Do not spam messages or repeatedly ping members or staff. If you ask a question 
           `ticket-owner:${ownerId}${ticketTopic[3] ? ':opening:' + ticketTopic[3] : ''}`
         );
 
-        const claimButton = new ButtonBuilder()
-          .setCustomId(`ticket:claim:${typeId}:${ownerId}:${staffRoleId}`)
-          .setLabel('Claim')
-          .setEmoji('🙋')
-          .setStyle(ButtonStyle.Success);
-
-        const closeButton = new ButtonBuilder()
-          .setCustomId(`ticket:close:${typeId}:${ownerId}:${staffRoleId}`)
-          .setLabel('Close ticket')
-          .setEmoji('🔒')
-          .setStyle(ButtonStyle.Danger);
-
-        await interaction.message.edit({
-          components: [
-            new ActionRowBuilder().addComponents(
-              claimButton,
-              closeButton
-            )
-          ],
+        await ticketChannel.send({
+          content: `↩️ This ticket was unclaimed by ${interaction.user}.`,
+          allowedMentions: {
+            users: [interaction.user.id],
+          },
         });
       } catch (error) {
         console.error('Ticket unclaim failed:', error);
